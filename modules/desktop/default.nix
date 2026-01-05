@@ -1,5 +1,5 @@
 # Desktop Environment Module
-# Provides type-safe desktop environment selection
+# Enables multiple DEs (GNOME, KDE, tiling WMs) with SDDM as unified display manager
 { config, lib, pkgs, ... }:
 
 with lib;
@@ -8,48 +8,61 @@ let
   cfg = config.services.desktop;
 in {
   imports = [
+    ./common.nix
+    ./gnome.nix
+    ./kde.nix
     ./wm.nix
   ];
 
   options.services.desktop = {
-    type = mkOption {
-      type = types.enum [ "wm" "gnome" "kde" ];
-      default = "wm";
-      description = "Desktop environment type: wm (tiling WMs), gnome, or kde";
+    enable = mkEnableOption "Multi-desktop environment setup";
+
+    defaultSession = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "plasma";
+      description = ''
+        Default session to select in SDDM.
+        Examples: "plasma", "gnome", "qtile", "none+awesome", "none+i3"
+      '';
+    };
+
+    enableGnome = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Enable GNOME desktop environment";
+    };
+
+    enableKde = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Enable KDE Plasma 6 desktop environment";
+    };
+
+    enableTilingWMs = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Enable tiling window managers (i3, awesome, qtile)";
     };
   };
 
-  config = {
-    # WM 設定は wm.nix で定義、ここで enable を連動
-    services.desktopWM.enable = mkDefault (cfg.type == "wm");
-
-    # GNOME 設定
-    services.xserver.enable = mkIf (cfg.type == "gnome") true;
-    services.displayManager.gdm.enable = mkIf (cfg.type == "gnome") true;
-    services.desktopManager.gnome.enable = mkIf (cfg.type == "gnome") true;
-    services.gnome.gnome-remote-desktop.enable = mkIf (cfg.type == "gnome") true;
-
-    # KDE 設定
-    services.displayManager.sddm = mkIf (cfg.type == "kde") {
+  config = mkIf cfg.enable {
+    # SDDM as the unified display manager
+    services.displayManager.sddm = {
       enable = true;
       wayland.enable = true;
     };
-    services.desktopManager.plasma6.enable = mkIf (cfg.type == "kde") true;
 
-    # DE 固有パッケージ
-    environment.systemPackages = mkMerge [
-      # GNOME
-      (mkIf (cfg.type == "gnome") (with pkgs; [
-        gnome-tweaks
-      ]))
-      # KDE
-      (mkIf (cfg.type == "kde") (with pkgs; [
-        kdePackages.kate           # テキストエディタ
-        kdePackages.konsole        # ターミナル
-        kdePackages.dolphin        # ファイルマネージャー
-        kdePackages.ark            # アーカイブマネージャー
-        kdePackages.spectacle      # スクリーンショット
-      ]))
-    ];
+    # Set default session if specified
+    services.displayManager.defaultSession = mkIf (cfg.defaultSession != null) cfg.defaultSession;
+
+    # Explicitly disable other display managers
+    services.xserver.displayManager.lightdm.enable = mkForce false;
+    services.displayManager.gdm.enable = mkForce false;
+
+    # Resolve askPassword conflict between KDE (ksshaskpass) and GNOME (seahorse)
+    # Use KDE's ksshaskpass as default since SDDM is the unified DM
+    programs.ssh.askPassword = mkIf (cfg.enableKde && cfg.enableGnome)
+      (mkForce "${pkgs.kdePackages.ksshaskpass}/bin/ksshaskpass");
   };
 }

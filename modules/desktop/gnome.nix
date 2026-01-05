@@ -1,12 +1,17 @@
-{ pkgs, ... }:
-{
-  services.xserver.enable = true;
-  services.displayManager.gdm.enable = true;
-  services.desktopManager.gnome.enable = true;
-  services.gnome.gnome-remote-desktop.enable = true;
+# GNOME Desktop Environment Module
+{ config, lib, pkgs, ... }:
 
-  # Gnome用パッケージ
-  environment.systemPackages = with pkgs; [
-    gnome-tweaks
-  ];
+with lib;
+
+let
+  cfg = config.services.desktop;
+in {
+  config = mkIf (cfg.enable && cfg.enableGnome) {
+    services.desktopManager.gnome.enable = true;
+    services.gnome.gnome-remote-desktop.enable = true;
+
+    environment.systemPackages = with pkgs; [
+      gnome-tweaks
+    ];
+  };
 }

@@ -21,9 +21,16 @@ in
     # Windows VM
     services.windowsVM.enable = true;
 
-    # Desktop environment: "wm", "gnome", "kde"
-    services.desktop.type = "kde";
-    # WM 設定（services.desktop.type = "wm" のときに適用）
+    # Desktop environment (all enabled, selectable via SDDM)
+    services.desktop = {
+      enable = true;
+      defaultSession = "plasma";  # SDDM default session
+      enableGnome = true;
+      enableKde = true;
+      enableTilingWMs = true;
+    };
+
+    # WM-specific settings (XRDP default, DPI)
     services.desktopWM = {
       defaultWM = "qtile";
       dpi = 96;
