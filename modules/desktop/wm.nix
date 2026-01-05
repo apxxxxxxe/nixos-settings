@@ -61,7 +61,7 @@ in {
       xkb = {
         variant = "";
         layout = "us";
-        options = "grp:alt_space_toggle, ctrl:swapcaps";
+        options = "grp:alt_space_toggle, ctrl:nocaps";
       };
     };
 
