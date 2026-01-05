@@ -11,6 +11,14 @@ let
   scaleFactor = cfg.dpi / 96.0;
   cursorSize = builtins.floor (24 * scaleFactor);
 
+  # Rofi themes collection
+  rofiThemesCollection = pkgs.fetchFromGitHub {
+    owner = "newmanls";
+    repo = "rofi-themes-collection";
+    rev = "c6b25f7e0dc13a156883193f81edcaa2b907c8fb";
+    sha256 = "sha256-tDLzfXvtVStiuC6K0XYflOLH1I5emuVqFsP+6FK5Vsg=";
+  };
+
 in {
   options.services.desktopWM = {
     enable = mkEnableOption "Tiling WM desktop environment (i3, awesome, qtile)";
@@ -174,6 +182,9 @@ in {
           gtk-cursor-theme-size = cursorSize;
         };
       };
+
+      # Rofi テーマコレクション
+      xdg.dataFile."rofi/themes".source = "${rofiThemesCollection}/themes";
     };
   };
 }
