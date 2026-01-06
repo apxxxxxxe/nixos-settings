@@ -87,8 +87,8 @@ in {
 
           ports = [
             "127.0.0.1:8006:8006"       # Web VNC access
-            "127.0.0.1:3389:3389/tcp"   # RDP
-            "127.0.0.1:3389:3389/udp"   # RDP
+            "127.0.0.1:3390:3389/tcp"   # RDP (host 3390 -> container 3389)
+            "127.0.0.1:3390:3389/udp"   # RDP
           ];
 
           volumes = [
@@ -116,7 +116,7 @@ in {
       win-start = "sudo systemctl start podman-${cfg.name}.service";
       win-stop = "sudo systemctl stop podman-${cfg.name}.service";
       win-status = "sudo systemctl status podman-${cfg.name}.service";
-      win-rdp = "xfreerdp /v:127.0.0.1:3389 /u:user /dynamic-resolution /sound /microphone";
+      win-rdp = "xfreerdp /v:127.0.0.1:3390 /u:user /dynamic-resolution /sound /microphone";
       win-web = "xdg-open http://127.0.0.1:8006";
       win-reset = "sudo systemctl stop podman-${cfg.name}.service; sudo rm -f ${toString cfg.dataDir}/data.img ${toString cfg.dataDir}/windows.* && echo 'VM deleted. Run win-start to reinstall.'";
     };
