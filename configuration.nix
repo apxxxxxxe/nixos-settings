@@ -206,6 +206,8 @@ in
       # VPN
       wireguard-tools
 
+      # Samba mount
+      cifs-utils
     ];
 
     # Define a user account. Don't forget to set a password with ‘passwd’.
@@ -275,6 +277,31 @@ in
     # settings on virtualbox
     # guest
     # virtualisation.virtualbox.guest.enable = true;
+
+    # Samba mount (automount on access)
+    fileSystems."/mnt/smbdir" = {
+      device = "//192.168.0.205/smbdir";
+      fsType = "cifs";
+      options = [
+        "x-systemd.automount"
+        "noauto"
+        "nofail"
+        "x-systemd.idle-timeout=60"
+        "x-systemd.device-timeout=5s"
+        "x-systemd.mount-timeout=5s"
+        "credentials=/etc/samba/credentials/smbdir"
+        "uid=1000"
+        "gid=100"
+      ];
+    };
+
+    # Check Samba credentials file on activation
+    system.activationScripts.checkSambaCredentials = ''
+      if [ ! -f /etc/samba/credentials/smbdir ]; then
+        echo "WARNING: /etc/samba/credentials/smbdir not found"
+        echo "Samba mount /mnt/smbdir will fail until credentials are created"
+      fi
+    '';
 
     networking.firewall.enable = true;
     networking.firewall.allowPing = true;
