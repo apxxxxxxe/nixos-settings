@@ -161,35 +161,35 @@ properties:
     # ========================================
     # ビルドツール・ランタイム
     # ========================================
-    # - resource: Microsoft.WinGet.DSC/WinGetPackage
-    #   id: vs-buildtools
-    #   directives:
-    #     description: Install Visual Studio 2022 Build Tools
-    #     allowPrerelease: true
-    #   settings:
-    #     id: Microsoft.VisualStudio.2022.BuildTools
-    #     source: winget
-    #     ensure: Present
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: vs-buildtools
+      directives:
+        description: Install Visual Studio 2022 Build Tools
+        allowPrerelease: true
+      settings:
+        id: Microsoft.VisualStudio.2022.BuildTools
+        source: winget
+        ensure: Present
 
-    # - resource: Microsoft.WinGet.DSC/WinGetPackage
-    #   id: vcredist-x64
-    #   directives:
-    #     description: Install VC++ Redistributable (x64)
-    #     allowPrerelease: true
-    #   settings:
-    #     id: Microsoft.VCRedist.2015+.x64
-    #     source: winget
-    #     ensure: Present
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: vcredist-x64
+      directives:
+        description: Install VC++ Redistributable (x64)
+        allowPrerelease: true
+      settings:
+        id: Microsoft.VCRedist.2015+.x64
+        source: winget
+        ensure: Present
 
-    # - resource: Microsoft.WinGet.DSC/WinGetPackage
-    #   id: vcredist-x86
-    #   directives:
-    #     description: Install VC++ Redistributable (x86)
-    #     allowPrerelease: true
-    #   settings:
-    #     id: Microsoft.VCRedist.2015+.x86
-    #     source: winget
-    #     ensure: Present
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: vcredist-x86
+      directives:
+        description: Install VC++ Redistributable (x86)
+        allowPrerelease: true
+      settings:
+        id: Microsoft.VCRedist.2015+.x86
+        source: winget
+        ensure: Present
 
     # ========================================
     # 画像処理
