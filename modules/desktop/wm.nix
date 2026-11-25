@@ -164,7 +164,7 @@ in {
         package = pkgs.callPackage ../../pkgs/breeze-cursor-theme.nix {};
         size = cursorSize;
         gtk.enable = true;
-        x11.enable = true;
+        x11.enable = false;  # ~/.Xresources は dotfiles で管理（衝突回避）
       };
 
       gtk = {
