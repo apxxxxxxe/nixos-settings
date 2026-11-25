@@ -130,6 +130,12 @@ in
     };
     services.blueman.enable = true;
 
+    # Logitech 無線デバイス (Bolt/Unifying 受信機): udev ルール + Solaar (ペアリング・設定)
+    hardware.logitech.wireless = {
+      enable = true;
+      enableGraphical = true;
+    };
+
     # for playonlinux and else
     hardware.graphics.enable32Bit = true;
 
