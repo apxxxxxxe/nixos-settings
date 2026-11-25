@@ -22,7 +22,7 @@ in
     services.windowsVM.enable = true;
 
     # Desktop environment: "wm", "gnome", "kde"
-    services.desktop.type = "kde";
+    services.desktop.type = "wm";
     # WM 設定（services.desktop.type = "wm" のときに適用）
     services.desktopWM = {
       defaultWM = "qtile";
@@ -80,7 +80,8 @@ in
       ];
       # KDE Plasma (Wayland) では Wayland フロントエンドを使う
       # (GTK_IM_MODULE / QT_IM_MODULE を設定しない)
-      fcitx5.waylandFrontend = true;
+      # X11 の WM / GNOME では従来どおり IM モジュール環境変数を設定する
+      fcitx5.waylandFrontend = config.services.desktop.type == "kde";
       # 入力メソッドの並び: 先頭は必ずキーボード(直接入力)にする
       # これが無いと mozc が常時有効になり、ローマ字(英字)を直接入力できない
       fcitx5.settings.inputMethod = {
