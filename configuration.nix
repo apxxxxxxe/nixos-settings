@@ -78,6 +78,34 @@ in
         fcitx5-mozc
         fcitx5-gtk
       ];
+      # KDE Plasma (Wayland) では Wayland フロントエンドを使う
+      # (GTK_IM_MODULE / QT_IM_MODULE を設定しない)
+      fcitx5.waylandFrontend = true;
+      # 入力メソッドの並び: 先頭は必ずキーボード(直接入力)にする
+      # これが無いと mozc が常時有効になり、ローマ字(英字)を直接入力できない
+      fcitx5.settings.inputMethod = {
+        GroupOrder."0" = "Default";
+        "Groups/0" = {
+          Name = "Default";
+          "Default Layout" = "us";
+          DefaultIM = "mozc";
+        };
+        "Groups/0/Items/0".Name = "keyboard-us";
+        "Groups/0/Items/1".Name = "mozc";
+        "Groups/0/Items/2".Name = "skk";
+      };
+      # ホットキー: Ctrl+Space で IME のオン/オフ
+      fcitx5.settings.globalOptions = {
+        # トリガーキーで IM を順番に切り替えず、直接入力 ⇔ 直前の IM をトグルする
+        Hotkey.EnumerateWithTriggerKeys = "False";
+        "Hotkey/TriggerKeys" = {
+          "0" = "Control+space";
+          "1" = "Zenkaku_Hankaku";
+          "2" = "Hangul";
+        };
+        "Hotkey/EnumerateGroupForwardKeys"."0" = "Super+space";
+        "Hotkey/EnumerateGroupBackwardKeys"."0" = "Shift+Super+space";
+      };
     };
 
     fonts = {
