@@ -209,6 +209,7 @@ in
       google-drive-ocamlfuse
       rustup
       neovim
+      tree-sitter # nvim-treesitter (main) がパーサのビルドに使う
       wezterm
       lazygit
       ghq
@@ -298,6 +299,9 @@ in
 
     nix.settings = {
       experimental-features = ["nix-command" "flakes"];
+      # neovim-nightly-overlay のビルド済みバイナリ
+      extra-substituters = [ "https://nix-community.cachix.org" ];
+      extra-trusted-public-keys = [ "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=" ];
     };
 
     # settings on virtualbox

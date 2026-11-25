@@ -15,7 +15,13 @@
   outputs = { self, nixpkgs, home-manager, nixos-hardware, ... }@inputs:
 		let
 		  overlays = [
-        inputs.neovim-nightly-overlay.overlays.default
+        # neovim nightly: overlays.default だとシステムの nixpkgs でビルドされ、
+        # nixpkgs が古いとツールチェーン不足で壊れるため、overlay 自身の nixpkgs で
+        # ビルドされた packages 出力を neovim-unwrapped として差し込む
+        # (pkgs.neovim のラッパーはそのまま使われる)
+        (final: prev: {
+          neovim-unwrapped = inputs.neovim-nightly-overlay.packages.${prev.stdenv.hostPlatform.system}.default;
+        })
 			];
 		in {
     nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
