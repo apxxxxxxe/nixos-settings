@@ -26,7 +26,7 @@ in
     # WM 設定（services.desktop.type = "wm" のときに適用）
     services.desktopWM = {
       defaultWM = "qtile";
-      dpi = 96;
+      dpi = 128;
     };
 
     # Bootloader: 新規インストール時は初期値を元ファイルからコピーすること
@@ -195,6 +195,7 @@ in
       mise
       gcc
       gpp
+      uv
       pkgsCross.mingw-msvcrt-i686.buildPackages.gcc  # i686-w64-mingw32-gcc
       nodejs_24
 
