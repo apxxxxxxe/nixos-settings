@@ -45,6 +45,17 @@ in
     # xbox controller
     hardware.xpadneo.enable = true;
 
+    # JIS キーボードの「\ _ ろ」キー (KEY_RO) を左 Super として使う
+    # XKB で設定すると fcitx5 がレイアウトを上書きするため、evdev レベルの keyd で変換する
+    # (US キーボードにはこのキーが無いので、全キーボード対象でも影響なし)
+    services.keyd = {
+      enable = true;
+      keyboards.default = {
+        ids = [ "*" ];
+        settings.main.ro = "leftmeta";
+      };
+    };
+
     # Surface kernel: use stable instead of longterm
     # hardware.microsoft-surface.kernelVersion = "stable";
 
