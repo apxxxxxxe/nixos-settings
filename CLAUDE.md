@@ -85,6 +85,7 @@ nix flake show
 ### Modular Components
 - **`modules/rnnoise.nix`**: Custom audio processing module implementing RNNoise-based microphone noise cancellation with PipeWire filter chains
 - **`modules/samba-mount.nix`**: Generic CIFS mount module (`services.sambaMount.mounts.<mountpoint>`); values are set in `local.nix`
+- **`modules/tui-utils.nix`**: TUI utilities (`programs.tuiUtils.enable`): `apps` (desktop apps / `-p` Nix packages), `fonts` (font list + preview), `settings` (launcher for nmtui, bluetui, wiremix, isd, etc.), yazi via Home Manager (fast MIME detection; no preloading under `programs.tuiUtils.yazi.networkPaths`, default = sambaMount mount points)
 - **`pkgs/`**: Custom package definitions including:
   - `breeze-cursor-theme.nix`: BreezeX cursor theme
   - `xrdp.nix`: Custom XRDP service module for remote desktop access
