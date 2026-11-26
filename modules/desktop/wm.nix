@@ -45,7 +45,7 @@ in {
 
       # DPI 設定: Xresources を sessionCommands で設定
       displayManager.sessionCommands = ''
-        ${pkgs.xorg.xrdb}/bin/xrdb -merge <<EOF
+        ${pkgs.xrdb}/bin/xrdb -merge <<EOF
         Xft.dpi: ${toString cfg.dpi}
         Xft.autohint: 0
         Xft.lcdfilter: lcddefault
@@ -73,7 +73,10 @@ in {
 
     programs.nm-applet.enable = true;
     # backlight control
-    programs.light.enable = true;
+    # light は nixpkgs から削除されたため brightnessctl に移行。
+    # udev ルールで video グループのユーザーが sudo なしで輝度を変更できる。
+    # (brightnessctl 本体は下の「WM用パッケージ」に含めている)
+    services.udev.packages = [ pkgs.brightnessctl ];
 
     # タッチパッド設定
     services.libinput = {
@@ -118,6 +121,7 @@ in {
       rofi
       pavucontrol
       pamixer
+      brightnessctl
 
       networkmanagerapplet
     ];
@@ -160,6 +164,7 @@ in {
     # Home Manager: カーソルと GTK 設定（dpi 連動）
     home-manager.users.applepie = {
       home.pointerCursor = {
+        enable = true;
         name = "BreezeX-Light";
         package = pkgs.callPackage ../../pkgs/breeze-cursor-theme.nix {};
         size = cursorSize;

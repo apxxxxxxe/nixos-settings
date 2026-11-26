@@ -113,8 +113,7 @@ in
       packages = with pkgs; [
         noto-fonts
         noto-fonts-cjk-sans
-        noto-fonts-extra
-        noto-fonts-emoji
+        noto-fonts-color-emoji
         hackgen-nf-font
       ];
     };
@@ -131,10 +130,8 @@ in
     services.blueman.enable = true;
 
     # Logitech 無線デバイス (Bolt/Unifying 受信機): udev ルール + Solaar (ペアリング・設定)
-    hardware.logitech.wireless = {
-      enable = true;
-      enableGraphical = true;
-    };
+    hardware.logitech.wireless.enable = true;
+    programs.solaar.enable = true;
 
     # for playonlinux and else
     hardware.graphics.enable32Bit = true;
@@ -198,7 +195,7 @@ in
       mise
       gcc
       gpp
-      pkgsCross.mingw32.buildPackages.gcc  # i686-w64-mingw32-gcc
+      pkgsCross.mingw-msvcrt-i686.buildPackages.gcc  # i686-w64-mingw32-gcc
       nodejs_24
 
       xrdp

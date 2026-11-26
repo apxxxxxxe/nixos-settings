@@ -75,6 +75,8 @@
   # XDG user directories in English
   xdg.userDirs = {
     enable = true;
+    # XDG_*_DIR 環境変数を引き続きエクスポートする (stateVersion < 26.05 での従来動作を明示)
+    setSessionVariables = true;
     desktop = "${config.home.homeDirectory}/Desktop";
     documents = "${config.home.homeDirectory}/Documents";
     download = "${config.home.homeDirectory}/Downloads";

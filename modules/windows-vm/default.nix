@@ -53,7 +53,7 @@ in {
   config = mkIf cfg.enable {
     # Required packages
     environment.systemPackages = with pkgs; [
-      freerdp3
+      freerdp
     ];
 
     # Podman configuration
