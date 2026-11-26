@@ -9,7 +9,11 @@ This is a personal NixOS system configuration repository that defines a complete
 ## Common Development Commands
 
 ### System Management (Flakes)
-`hardware-configuration.nix` はマシン固有のため git 管理外 (.gitignore)。git flake (`.#nixos`) からは見えないので、必ず `path:` 形式で flake を指定すること。
+`hardware-configuration.nix` と `local.nix` はマシン固有のため git 管理外 (.gitignore)。git flake (`.#nixos`) からは見えないので、必ず `path:` 形式で flake を指定すること。
+
+環境依存の設定 (LAN 内サーバーの IP、マウント先など) はリポジトリに直書きせず、汎用モジュールを `modules/` に置いて値を `local.nix` で指定する。`local.nix` は存在する場合のみ import される。
+
+`path:` flake は git 管理外のファイルも含めて Nix store (誰でも読める) にコピーするため、パスワード等の秘密情報は `/etc/nixos` 配下に置かないこと (例: Samba 認証情報は `/etc/samba/*-credentials`)。
 
 ```bash
 # Apply configuration changes (flakes)
@@ -75,10 +79,12 @@ nix flake show
 - **`home.nix`**: Home Manager configuration for user-specific settings and XDG directories
 - **`xdg-config.nix`**: XDG configuration module for user directory setup
 - **`hardware-configuration.nix`**: Auto-generated hardware-specific settings (boot, filesystems, drivers)
+- **`local.nix`**: Machine-specific settings (git-ignored, optional), e.g. `services.sambaMount` values
 - **`install.sh`**: Installation script that replaces `/etc/nixos` with repository content
 
 ### Modular Components
 - **`modules/rnnoise.nix`**: Custom audio processing module implementing RNNoise-based microphone noise cancellation with PipeWire filter chains
+- **`modules/samba-mount.nix`**: Generic CIFS mount module (`services.sambaMount.mounts.<mountpoint>`); values are set in `local.nix`
 - **`pkgs/`**: Custom package definitions including:
   - `breeze-cursor-theme.nix`: BreezeX cursor theme
   - `xrdp.nix`: Custom XRDP service module for remote desktop access

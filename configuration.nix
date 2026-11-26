@@ -15,8 +15,11 @@ in
         ./modules/rnnoise.nix
         ./modules/windows-vm
         ./modules/desktop  # デスクトップ環境モジュール（wm.nix を含む）
+        ./modules/samba-mount.nix
         ./pkgs/xrdp.nix
-      ];
+      ]
+      # マシン固有の設定 (git 管理外)。なければ読み込まない
+      ++ lib.optional (builtins.pathExists ./local.nix) ./local.nix;
 
     # Windows VM
     services.windowsVM.enable = true;
