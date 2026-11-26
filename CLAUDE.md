@@ -106,7 +106,7 @@ nix flake show
 ### Development Environment
 - **Languages**: Go, Deno, Rust (via rustup), with mise for environment management
 - **Editors**: Neovim, Vim with extensive plugin ecosystem
-- **Terminal**: WezTerm as primary terminal
+- **Terminal**: herdr-desktop (`herdr-app`) as primary terminal
 - **Shell Tools**: fzf, ripgrep, ghq, lazygit, gh CLI
 - **Japanese Input**: fcitx5 with SKK and Mozc input methods
 

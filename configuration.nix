@@ -211,7 +211,7 @@ in
       rustup
       neovim
       tree-sitter # nvim-treesitter (main) がパーサのビルドに使う
-      wezterm
+      herdr-desktop # terminal (bin: herdr-app)
       lazygit
       ghq
       fzf
