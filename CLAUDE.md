@@ -9,18 +9,20 @@ This is a personal NixOS system configuration repository that defines a complete
 ## Common Development Commands
 
 ### System Management (Flakes)
+`hardware-configuration.nix` はマシン固有のため git 管理外 (.gitignore)。git flake (`.#nixos`) からは見えないので、必ず `path:` 形式で flake を指定すること。
+
 ```bash
 # Apply configuration changes (flakes)
-sudo nixos-rebuild switch --flake .#nixos
+sudo nixos-rebuild switch --flake path:/etc/nixos#nixos
 
 # Test configuration without making it permanent (flakes)
-sudo nixos-rebuild test --flake .#nixos
+sudo nixos-rebuild test --flake path:/etc/nixos#nixos
 
 # Build configuration without applying (flakes)
-sudo nixos-rebuild build --flake .#nixos
+sudo nixos-rebuild build --flake path:/etc/nixos#nixos
 
 # Preview changes without building (flakes)
-sudo nixos-rebuild dry-build --flake .#nixos
+sudo nixos-rebuild dry-build --flake path:/etc/nixos#nixos
 
 # Rollback to previous generation
 sudo nixos-rebuild --rollback switch
@@ -29,7 +31,7 @@ sudo nixos-rebuild --rollback switch
 nix flake update
 
 # Using SUDO_ASKPASS for password prompts (useful for scripts/automation)
-SUDO_ASKPASS=/home/applepie/.local/bin/askpass sudo nixos-rebuild switch --flake .#nixos
+SUDO_ASKPASS=/home/applepie/.local/bin/askpass sudo nixos-rebuild switch --flake path:/etc/nixos#nixos
 ```
 
 ### Home Manager Commands
@@ -128,8 +130,8 @@ nix flake show
 ## Development Workflow
 
 1. Edit configuration files (mainly `configuration.nix` or flake inputs)
-2. Test changes with `sudo nixos-rebuild test --flake .#nixos`
-3. Apply with `sudo nixos-rebuild switch --flake .#nixos` when satisfied
+2. Test changes with `sudo nixos-rebuild test --flake path:/etc/nixos#nixos`
+3. Apply with `sudo nixos-rebuild switch --flake path:/etc/nixos#nixos` when satisfied
 4. Update flake inputs when needed with `nix flake update`
 5. Commit changes to git with simple messages ("periodic commit" pattern observed)
 6. Push to remote repository
