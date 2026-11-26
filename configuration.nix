@@ -16,6 +16,7 @@ in
         ./modules/windows-vm
         ./modules/desktop  # デスクトップ環境モジュール（wm.nix を含む）
         ./modules/samba-mount.nix
+        ./modules/tui-utils.nix
         ./pkgs/xrdp.nix
       ]
       # マシン固有の設定 (git 管理外)。なければ読み込まない
@@ -24,12 +25,15 @@ in
     # Windows VM
     services.windowsVM.enable = true;
 
+    # TUI ユーティリティ (apps / fonts / yazi / settings)
+    programs.tuiUtils.enable = true;
+
     # Desktop environment: "wm", "gnome", "kde"
     services.desktop.type = "wm";
     # WM 設定（services.desktop.type = "wm" のときに適用）
     services.desktopWM = {
       defaultWM = "qtile";
-      dpi = 128;
+      dpi = 112;
     };
 
     # Bootloader: 新規インストール時は初期値を元ファイルからコピーすること
@@ -52,7 +56,20 @@ in
       enable = true;
       keyboards.default = {
         ids = [ "*" ];
-        settings.main.ro = "leftmeta";
+        settings.main = {
+          ro = "leftmeta";
+          # 「/」キー: 単押しで /、長押し (200ms) で Super (QMK の Mod-Tap 相当)
+          # 直前の文字入力から 150ms 以内は常に / として扱い、タイピング中の誤爆を防ぐ
+          slash = "lettermod(meta, slash, 150, 200)";
+          # 「v」キー: 単押しで v、長押しで nav レイヤー (hjkl → 矢印キー)
+          v = "lettermod(nav, v, 150, 200)";
+        };
+        settings.nav = {
+          h = "left";
+          j = "down";
+          k = "up";
+          l = "right";
+        };
       };
     };
 
@@ -196,7 +213,6 @@ in
     environment.systemPackages = with pkgs; [
       xdg-user-dirs
 
-      vim # Do not forget to add an editor to edit configuration.nix! The Nano editor is also installed by default.
       wget
       git
       git-filter-repo
