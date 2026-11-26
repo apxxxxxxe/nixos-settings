@@ -51,11 +51,12 @@ in
 
     # JIS キーボードの「\ _ ろ」キー (KEY_RO) を左 Super として使う
     # XKB で設定すると fcitx5 がレイアウトを上書きするため、evdev レベルの keyd で変換する
-    # (US キーボードにはこのキーが無いので、全キーボード対象でも影響なし)
+    # 対象はノート PC 内蔵キーボード (AT Translated Set 2 keyboard) のみ。
+    # 7sKB など QMK キーボードは自前で同等の機能を持つので keyd を通さない。
     services.keyd = {
       enable = true;
       keyboards.default = {
-        ids = [ "*" ];
+        ids = [ "0001:0001" ];
         settings.main = {
           ro = "leftmeta";
           # 「/」キー: 単押しで /、長押し (200ms) で Super (QMK の Mod-Tap 相当)
