@@ -63,7 +63,9 @@ in {
       xkb = {
         variant = "";
         layout = "us";
-        options = "grp:alt_space_toggle, ctrl:swapcaps";
+        # Ctrl/CapsLock の入れ替えは keyd (configuration.nix) で内蔵キーボードのみに行う。
+        # XKB で入れ替えると keyd が出力する Ctrl まで CapsLock に化けるため。
+        options = "grp:alt_space_toggle";
       };
     };
 

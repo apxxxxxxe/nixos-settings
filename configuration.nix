@@ -57,19 +57,53 @@ in
       enable = true;
       keyboards.default = {
         ids = [ "0001:0001" ];
+        # 7sKB (7skb.vil) のキーマップを元にした割り当て
         settings.main = {
-          ro = "leftmeta";
+          ro = "layer(meta)";
+
+          # Ctrl と CapsLock を入れ替え (XKB の ctrl:swapcaps の代わり)
+          capslock = "layer(control)";
+          leftcontrol = "capslock";
+
+          # 親指キー: 無変換=Esc, 変換=Enter, かな=右Alt, その右 (元の右Alt)=Super
+          # 修飾キーは keyd の推奨どおり layer(...) で指定する (altgr = 右Alt, meta = Super)
+          muhenkan = "esc";
+          henkan = "enter";
+          katakanahiragana = "layer(altgr)";
+          rightalt = "layer(meta)";
+
           # 「/」キー: 単押しで /、長押し (200ms) で Super (QMK の Mod-Tap 相当)
           # 直前の文字入力から 150ms 以内は常に / として扱い、タイピング中の誤爆を防ぐ
           slash = "lettermod(meta, slash, 150, 200)";
-          # 「v」キー: 単押しで v、長押しで nav レイヤー (hjkl → 矢印キー)
-          v = "lettermod(nav, v, 150, 200)";
+
+          # レイヤーキー (単押しで元のキー、長押しでレイヤー)
+          v = "lettermod(layer1, v, 150, 200)";
+          m = "lettermod(layer1, m, 150, 200)";
+          c = "lettermod(layer2, c, 150, 200)";
+          comma = "lettermod(layer2, comma, 150, 200)";
+
+          # コンボ (同時押し)
+          "j+k" = "minus";
+          "u+i" = "backspace";
         };
-        settings.nav = {
-          h = "left";
-          j = "down";
-          k = "up";
-          l = "right";
+
+        # レイヤー1 (v / m 長押し): 数字・記号・矢印
+        settings.layer1 = {
+          q = "1"; w = "2"; e = "3"; r = "4"; t = "5";
+          a = "6"; s = "7"; d = "8"; f = "9"; g = "0";
+          v = "comma"; b = "dot";
+          y = "minus"; u = "equal"; i = "backslash"; o = "grave";
+          h = "left"; j = "down"; k = "up"; l = "right";
+          comma = "leftbrace"; dot = "rightbrace";
+        };
+
+        # レイヤー2 (c / , 長押し): Shift 記号・タブ/履歴移動
+        settings.layer2 = {
+          q = "S-1"; w = "S-2"; e = "S-3"; r = "S-4"; t = "S-5";
+          a = "S-6"; s = "S-7"; d = "S-8"; f = "S-9"; g = "S-0";
+          y = "S-minus"; u = "S-equal"; i = "S-backslash"; o = "S-grave";
+          h = "A-left"; j = "C-tab"; k = "C-S-tab"; l = "A-right";
+          comma = "S-leftbrace"; dot = "S-rightbrace";
         };
       };
     };
