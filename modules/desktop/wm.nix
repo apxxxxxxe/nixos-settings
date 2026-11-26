@@ -10,6 +10,8 @@ let
   # 96 dpi = 1x, 192 dpi = 2x
   scaleFactor = cfg.dpi / 96.0;
   cursorSize = builtins.floor (24 * scaleFactor);
+  # GTK の整数スケール（2x 以上の整数倍のときのみ 2、それ以外は 1）
+  gdkScale = if cfg.dpi >= 192 && lib.mod cfg.dpi 96 == 0 then cfg.dpi / 96 else 1;
 
 in {
   options.services.desktopWM = {
@@ -71,6 +73,12 @@ in {
       else "none+${cfg.defaultWM}";
     services.xserver.displayManager.lightdm.enable = true;
 
+    # Secret Service (org.freedesktop.secrets) を提供する keyring。
+    # gh などがトークンを keyring に保存するため、WM セッションでも必要。
+    # LightDM ログイン時のパスワードで login keyring を自動アンロックする。
+    services.gnome.gnome-keyring.enable = true;
+    security.pam.services.lightdm.enableGnomeKeyring = true;
+
     programs.nm-applet.enable = true;
     # backlight control
     # light は nixpkgs から削除されたため brightnessctl に移行。
@@ -103,11 +111,17 @@ in {
     # HiDPI: 環境変数
     environment.sessionVariables = {
       # GTK スケーリング
-      GDK_SCALE = toString (if scaleFactor >= 1.5 then 2 else 1);
-      GDK_DPI_SCALE = toString (if scaleFactor >= 1.5 then 0.5 else 1);
+      # GDK_SCALE は整数しか取れないため、2x 以上の整数倍のときだけ UI を拡大し、
+      # GDK_DPI_SCALE で Xft.dpi による文字拡大を打ち消す。
+      # 1.5x などの非整数倍では GDK_SCALE=1 のまま Xft.dpi で文字だけ拡大する。
+      GDK_SCALE = toString gdkScale;
+      GDK_DPI_SCALE = toString (1.0 / gdkScale);
       # Qt スケーリング
-      QT_AUTO_SCREEN_SCALE_FACTOR = "1";
-      QT_SCALE_FACTOR = toString scaleFactor;
+      # Qt は Xft.dpi からスケールを自動算出する。QT_SCALE_FACTOR を併用すると
+      # 二重に掛かる（144dpi で 1.5 × 1.5 = 2.25 倍）ので設定しない。
+      QT_AUTO_SCREEN_SCALE_FACTOR = "1";            # Qt5
+      QT_ENABLE_HIGHDPI_SCALING = "1";              # Qt5.14+ の新名称
+      QT_SCALE_FACTOR_ROUNDING_POLICY = "PassThrough"; # 1.5 を 1 や 2 に丸めない（Qt6 は既定）
     };
 
     # WM用パッケージ
