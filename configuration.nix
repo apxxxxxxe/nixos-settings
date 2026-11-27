@@ -17,6 +17,7 @@ in
         ./modules/desktop  # デスクトップ環境モジュール（wm.nix を含む）
         ./modules/samba-mount.nix
         ./modules/tui-utils.nix
+        ./modules/laptop-power.nix
         ./pkgs/xrdp.nix
       ]
       # マシン固有の設定 (git 管理外)。なければ読み込まない
