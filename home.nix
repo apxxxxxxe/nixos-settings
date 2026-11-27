@@ -91,6 +91,25 @@
   # - WM 環境: modules/desktop/wm.nix で dpi に連動して管理
   # - KDE/GNOME: 各 DE の設定に任せる（パッケージは configuration.nix で提供）
 
+  # fd (fd-ratatui) のフィード取得デーモン
+  # バイナリは cargo install --path . で ~/.cargo/bin/fd に入れたものを使う
+  systemd.user.services.fd-daemon = {
+    Unit = {
+      Description = "fd feed polling daemon";
+      After = [ "network-online.target" ];
+      Wants = [ "network-online.target" ];
+    };
+    Service = {
+      Type = "simple";
+      ExecStart = "%h/.cargo/bin/fd daemon";
+      Restart = "on-failure";
+      RestartSec = 30;
+      # 取得中に SIGTERM を受けると周期完了まで待つため、少し長めに待機する
+      TimeoutStopSec = 120;
+    };
+    Install.WantedBy = [ "default.target" ];
+  };
+
   # Let Home Manager install and manage itself.
   programs.home-manager.enable = true;
 }
