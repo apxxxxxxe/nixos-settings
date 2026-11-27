@@ -74,14 +74,16 @@ in
           rightalt = "layer(meta)";
 
           # 「/」キー: 単押しで /、長押し (200ms) で Super (QMK の Mod-Tap 相当)
-          # 直前の文字入力から 150ms 以内は常に / として扱い、タイピング中の誤爆を防ぐ
-          slash = "lettermod(meta, slash, 150, 200)";
+          slash = "overloadt2(meta, slash, 180)";
 
           # レイヤーキー (単押しで元のキー、長押しでレイヤー)
-          v = "lettermod(layer1, v, 150, 200)";
-          m = "lettermod(layer1, m, 150, 200)";
-          c = "lettermod(layer2, c, 150, 200)";
-          comma = "lettermod(layer2, comma, 150, 200)";
+          # 7sKB (QMK, Permissive Hold あり) に合わせる: 180ms 以上押すか、押している間に
+          # 他キーを押して離したらレイヤー。lettermod の「直前の入力から 150ms は常にタップ」は
+          # レイヤーに入りたいのに文字が出ることが多いので使わない。
+          v = "overloadt2(layer1, v, 180)";
+          m = "overloadt2(layer1, m, 180)";
+          c = "overloadt2(layer2, c, 180)";
+          comma = "overloadt2(layer2, comma, 180)";
 
           # コンボ (同時押し)
           "j+k" = "minus";
@@ -299,6 +301,7 @@ in
       # VPN
       wireguard-tools
 
+      bitwarden-desktop
     ];
 
     # Define a user account. Don't forget to set a password with ‘passwd’.
@@ -317,6 +320,9 @@ in
         spotifyd
 
         anki
+
+        # markdown editor
+        obsidian
 
 				remmina
 
