@@ -139,6 +139,9 @@ in {
       pamixer
       brightnessctl
 
+      flameshot  # スクリーンショット (qtile: mod+shift+s / Print)
+      warpd      # キーボードでマウスポインタ操作 (qtile: mod+;)
+
       networkmanagerapplet
     ];
 
@@ -167,6 +170,11 @@ in {
       settings = {
         # 全ウィンドウに角丸（12px）
         corner-radius = 12;
+        # warpd の normal モードのカーソル (10px 前後の四角いウィンドウ) は
+        # 角丸で全部削られて見えなくなるので除外する
+        rounded-corners-exclude = [
+          "class_g = 'warpd'"
+        ];
 
         # タスクバー（dock）のみブラー
         blur-method = "dual_kawase";
