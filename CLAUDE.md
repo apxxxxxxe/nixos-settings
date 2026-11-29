@@ -81,6 +81,7 @@ nix flake show
 - **`hardware-configuration.nix`**: Auto-generated hardware-specific settings (boot, filesystems, drivers)
 - **`local.nix`**: Machine-specific settings (git-ignored, optional), e.g. `services.sambaMount` values
 - **`install.sh`**: Installation script that replaces `/etc/nixos` with repository content
+- **`samba-setup.sh`**: Interactive script that writes `services.sambaMount` entries into `local.nix` (marker-delimited block per mount point) and the credentials file under `/etc/samba` (root 0600). Subcommands: `add` (default), `list`, `remove <mountpoint>`
 
 ### Modular Components
 - **`modules/rnnoise.nix`**: Custom audio processing module implementing RNNoise-based microphone noise cancellation with PipeWire filter chains
