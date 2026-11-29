@@ -14,6 +14,7 @@ in
         ./hardware-configuration.nix
         ./modules/rnnoise.nix
         ./modules/windows-vm
+        ./modules/physical-windows-vm.nix
         ./modules/desktop  # デスクトップ環境モジュール（wm.nix を含む）
         ./modules/samba-mount.nix
         ./modules/tui-utils.nix
@@ -28,6 +29,9 @@ in
       enable = true;
       sharedDirOwner = user1;
     };
+
+    # 実機の Windows (デュアルブート) を libvirt で起動する。有効化とディスクの指定は local.nix で行う
+    services.physicalWindowsVM.user = user1;
 
     # TUI ユーティリティ (apps / fonts / yazi / settings)
     programs.tuiUtils.enable = true;
