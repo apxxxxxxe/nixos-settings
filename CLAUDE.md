@@ -87,6 +87,7 @@ nix flake show
 - **`modules/rnnoise.nix`**: Custom audio processing module implementing RNNoise-based microphone noise cancellation with PipeWire filter chains
 - **`modules/samba-mount.nix`**: Generic CIFS mount module (`services.sambaMount.mounts.<mountpoint>`); values are set in `local.nix`
 - **`modules/tui-utils.nix`**: TUI utilities (`programs.tuiUtils.enable`): `apps` (desktop apps / `-p` Nix packages), `fonts` (font list + preview), `settings` (launcher for nmtui, bluetui, wiremix, isd, etc.), yazi via Home Manager (fast MIME detection; no preloading under `programs.tuiUtils.yazi.networkPaths`, default = sambaMount mount points)
+- **`modules/windows-vm/`**: Windows 11 VM in a Podman container (dockur/windows, image tag pinned by `imageTag`). `win` command (`win.sh`): start/stop/rdp/web, `snapshot`/`snapshots`/`restore`/`delete` (stopped-copy of the disk to `snapshotDir`), `reset` (auto `pre-reset-*` snapshot first), `provision` (re-apply `oem/winget-config.yaml` to an existing VM via the shared folder `sharedDir` → `Z:\provision\provision.bat`). `oem/` runs only at first install
 - **`pkgs/`**: Custom package definitions including:
   - `breeze-cursor-theme.nix`: BreezeX cursor theme
   - `xrdp.nix`: Custom XRDP service module for remote desktop access

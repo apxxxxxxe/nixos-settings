@@ -24,7 +24,10 @@ in
       ++ lib.optional (builtins.pathExists ./local.nix) ./local.nix;
 
     # Windows VM
-    services.windowsVM.enable = true;
+    services.windowsVM = {
+      enable = true;
+      sharedDirOwner = user1;
+    };
 
     # TUI ユーティリティ (apps / fonts / yazi / settings)
     programs.tuiUtils.enable = true;
