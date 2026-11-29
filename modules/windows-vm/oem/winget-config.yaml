@@ -161,35 +161,51 @@ properties:
     # ========================================
     # ビルドツール・ランタイム
     # ========================================
-    # - resource: Microsoft.WinGet.DSC/WinGetPackage
-    #   id: vs-buildtools
-    #   directives:
-    #     description: Install Visual Studio 2022 Build Tools
-    #     allowPrerelease: true
-    #   settings:
-    #     id: Microsoft.VisualStudio.2022.BuildTools
-    #     source: winget
-    #     ensure: Present
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: vs-buildtools
+      directives:
+        description: Install Visual Studio 2022 Build Tools
+        allowPrerelease: true
+      settings:
+        id: Microsoft.VisualStudio.2022.BuildTools
+        source: winget
+        ensure: Present
 
-    # - resource: Microsoft.WinGet.DSC/WinGetPackage
-    #   id: vcredist-x64
-    #   directives:
-    #     description: Install VC++ Redistributable (x64)
-    #     allowPrerelease: true
-    #   settings:
-    #     id: Microsoft.VCRedist.2015+.x64
-    #     source: winget
-    #     ensure: Present
+    # Build Tools 単体ではコンパイラが入らないため、C++ ビルドツール (MSVC, Windows SDK) を追加
+    # WinGetPackage は override 引数を渡せないので VSComponents リソースで追加する
+    - resource: Microsoft.VisualStudio.DSC/VSComponents
+      id: vs-buildtools-vctools
+      dependsOn:
+        - vs-buildtools
+      directives:
+        description: Install C++ build tools workload (VCTools) into VS 2022 Build Tools
+        allowPrerelease: true
+      settings:
+        productId: Microsoft.VisualStudio.Product.BuildTools
+        channelId: VisualStudio.17.Release
+        includeRecommended: true
+        components:
+          - Microsoft.VisualStudio.Workload.VCTools
 
-    # - resource: Microsoft.WinGet.DSC/WinGetPackage
-    #   id: vcredist-x86
-    #   directives:
-    #     description: Install VC++ Redistributable (x86)
-    #     allowPrerelease: true
-    #   settings:
-    #     id: Microsoft.VCRedist.2015+.x86
-    #     source: winget
-    #     ensure: Present
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: vcredist-x64
+      directives:
+        description: Install VC++ Redistributable (x64)
+        allowPrerelease: true
+      settings:
+        id: Microsoft.VCRedist.2015+.x64
+        source: winget
+        ensure: Present
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      id: vcredist-x86
+      directives:
+        description: Install VC++ Redistributable (x86)
+        allowPrerelease: true
+      settings:
+        id: Microsoft.VCRedist.2015+.x86
+        source: winget
+        ensure: Present
 
     # ========================================
     # 画像処理

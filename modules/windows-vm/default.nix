@@ -48,6 +48,15 @@ in {
       default = /var/lib/windows-vm;
       description = "Directory for VM persistent storage";
     };
+
+    rdpPort = mkOption {
+      type = types.port;
+      default = 3390;
+      description = ''
+        Host port (bound to 127.0.0.1) forwarded to the VM's RDP port 3389.
+        Defaults to 3390 so that it does not collide with the host's XRDP (3389).
+      '';
+    };
   };
 
   config = mkIf cfg.enable {
@@ -87,8 +96,9 @@ in {
 
           ports = [
             "127.0.0.1:8006:8006"       # Web VNC access
-            "127.0.0.1:3389:3389/tcp"   # RDP
-            "127.0.0.1:3389:3389/udp"   # RDP
+            # RDP: host rdpPort -> container 3389 (avoid conflict with host XRDP on 3389)
+            "127.0.0.1:${toString cfg.rdpPort}:3389/tcp"
+            "127.0.0.1:${toString cfg.rdpPort}:3389/udp"
           ];
 
           volumes = [
@@ -116,7 +126,7 @@ in {
       win-start = "sudo systemctl start podman-${cfg.name}.service";
       win-stop = "sudo systemctl stop podman-${cfg.name}.service";
       win-status = "sudo systemctl status podman-${cfg.name}.service";
-      win-rdp = "xfreerdp /v:127.0.0.1:3389 /u:user /dynamic-resolution /sound /microphone";
+      win-rdp = "xfreerdp /v:127.0.0.1:${toString cfg.rdpPort} /u:user /dynamic-resolution /sound /microphone";
       win-web = "xdg-open http://127.0.0.1:8006";
       win-reset = "sudo systemctl stop podman-${cfg.name}.service; sudo rm -f ${toString cfg.dataDir}/data.img ${toString cfg.dataDir}/windows.* && echo 'VM deleted. Run win-start to reinstall.'";
     };
