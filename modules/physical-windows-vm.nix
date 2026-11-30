@@ -3,16 +3,21 @@
 # Windows 側の前提:
 #   - 高速スタートアップと休止状態を無効にする (powercfg /h off)。休止したままの NTFS を別環境で触ると壊れる
 #   - BitLocker は無効 (有効なら VM 起動時に回復キーを求められる)
-#   - storahci が起動時に読み込まれる (Start=0) こと。ディスクは SATA で渡すので virtio ドライバは要らない
+#   - 渡し方に応じたドライバが起動時に読み込まれる (Start=0) こと。virtio ドライバは要らない
+#       pciDevices (NVMe コントローラを VFIO でそのまま渡す) → stornvme
+#       disks (ブロックデバイスを SATA として渡す)          → storahci
 #   - Hyper-V / VBS が有効なら入れ子の仮想化が要る (下で SVM を渡している)
 #   - VM と実機を行き来するときは、必ず Windows のシャットダウンで止める
 #
-# ディスクのパスは機種ごとに違うので、git 管理外の local.nix で指定する。
+# 渡すデバイスは機種ごとに違うので、git 管理外の local.nix で指定する。
 #
 # 例 (local.nix):
 #   services.physicalWindowsVM = {
 #     enable = true;
-#     disks = [ "/dev/disk/by-id/nvme-CT2000P3PSSD8_XXXXXXXXXXXX" ];
+#     # NVMe を PCI デバイスごと渡す (速い。NVMe が単独の IOMMU グループにいること)
+#     pciDevices = [ "0000:02:00.0" ];
+#     # または、ブロックデバイスとして SATA で渡す
+#     # disks = [ "/dev/disk/by-id/nvme-CT2000P3PSSD8_XXXXXXXXXXXX" ];
 #   };
 #
 # 使い方: virt-manager で「win11-physical」を開く (または virsh -c qemu:///system start win11-physical)。
@@ -25,13 +30,30 @@ let
 
   letters = lib.stringToCharacters "abcdefghijklmnopqrstuvwxyz";
 
-  # 最初のディスクから起動する。SATA (AHCI) なら Windows 標準の storahci で起動できる
+  # 起動するのは pciDevices の先頭、なければ disks の先頭
+  bootFromPci = cfg.pciDevices != [ ];
+  bootOrder = isFirst: lib.optionalString isFirst "<boot order='1'/>";
+
+  # PCI デバイスを VFIO でそのまま渡す。managed='yes' なので、起動時に libvirt がホストのドライバ
+  # (nvme) から vfio-pci に付け替え、停止時に戻す
+  hostdevXml = i: addr:
+    let m = builtins.match "([0-9a-f]{4}):([0-9a-f]{2}):([0-9a-f]{2})\\.([0-7])" addr;
+    in ''
+      <hostdev mode='subsystem' type='pci' managed='yes'>
+        <source>
+          <address domain='0x${builtins.elemAt m 0}' bus='0x${builtins.elemAt m 1}' slot='0x${builtins.elemAt m 2}' function='0x${builtins.elemAt m 3}'/>
+        </source>
+        ${bootOrder (bootFromPci && i == 0)}
+      </hostdev>
+    '';
+
+  # ブロックデバイスを SATA (AHCI) として渡す。Windows 標準の storahci で起動できる
   diskXml = i: path: ''
     <disk type='block' device='disk'>
       <driver name='qemu' type='raw' cache='none' io='native' discard='unmap'/>
       <source dev='${path}'/>
       <target dev='sd${builtins.elemAt letters i}' bus='sata'/>
-      ${lib.optionalString (i == 0) "<boot order='1'/>"}
+      ${bootOrder (!bootFromPci && i == 0)}
     </disk>
   '';
 
@@ -79,6 +101,7 @@ let
       </pm>
 
       <devices>
+        ${lib.concatStrings (lib.imap0 hostdevXml cfg.pciDevices)}
         ${lib.concatStrings (lib.imap0 diskXml cfg.disks)}
 
         <controller type='usb' model='qemu-xhci'/>
@@ -106,10 +129,24 @@ let
     </domain>
   '';
 
-  # 起動前の安全確認: VM に渡すディスクのどれかがホストでマウント (または swap) されていたら起動を止める
+  # 起動前の安全確認: VM に渡すディスクのどれかがホストでマウント (または swap) されていたら起動を止める。
+  # prepare フックは libvirt が PCI デバイスを vfio-pci に付け替える前に呼ばれるので、
+  # pciDevices の NVMe もまだホストのブロックデバイスとして見えている
   prepareHook = pkgs.writeShellScript "physical-windows-vm-prepare" ''
     [ "$1" = ${lib.escapeShellArg cfg.name} ] && [ "$2" = prepare ] || exit 0
-    for disk in ${lib.escapeShellArgs cfg.disks}; do
+    disks=(${lib.escapeShellArgs cfg.disks})
+    for addr in ${lib.escapeShellArgs cfg.pciDevices}; do
+      dev=/sys/bus/pci/devices/$addr
+      if [ ! -e "$dev" ]; then
+        echo "physical-windows-vm: PCI デバイス $addr が見つからない" >&2
+        exit 1
+      fi
+      # NVMe コントローラ配下のブロックデバイス (nvme0n1 など)。vfio-pci に付いたままなら空
+      for blk in "$dev"/nvme/nvme*/nvme*n*; do
+        [ -e "$blk/dev" ] && disks+=("/dev/''${blk##*/}")
+      done
+    done
+    for disk in "''${disks[@]}"; do
       if [ ! -b "$disk" ]; then
         echo "physical-windows-vm: $disk が見つからない" >&2
         exit 1
@@ -142,12 +179,24 @@ in
       description = "libvirtd グループに入れるユーザー";
     };
 
+    pciDevices = lib.mkOption {
+      type = lib.types.listOf (lib.types.strMatching "[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\\.[0-7]");
+      default = [ ];
+      example = [ "0000:02:00.0" ];
+      description = ''
+        VFIO で VM にそのまま渡す PCI デバイス (lspci -D のアドレス)。NVMe コントローラを想定。
+        空でなければ先頭のデバイスから起動する。配下のディスクは udisks の自動マウント対象から外す。
+        デバイスは単独の IOMMU グループにいること (/sys/kernel/iommu_groups で確認)。
+      '';
+    };
+
     disks = lib.mkOption {
       type = lib.types.listOf (lib.types.strMatching "/dev/disk/by-id/[^/]+");
+      default = [ ];
       example = [ "/dev/disk/by-id/nvme-CT2000P3PSSD8_XXXXXXXXXXXX" ];
       description = ''
-        VM に丸ごと渡すディスク (by-id のパス、-partN の付かないもの)。先頭のディスクから起動する。
-        ここに書いたディスクは udisks の自動マウント対象から外す。
+        ブロックデバイスとして SATA で VM に渡すディスク (by-id のパス、-partN の付かないもの)。
+        pciDevices が空なら先頭のディスクから起動する。udisks の自動マウント対象から外す。
       '';
     };
 
@@ -176,8 +225,8 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        assertion = cfg.disks != [ ];
-        message = "services.physicalWindowsVM.disks に起動ディスクを指定すること";
+        assertion = cfg.pciDevices != [ ] || cfg.disks != [ ];
+        message = "services.physicalWindowsVM.pciDevices か disks に起動ディスクを指定すること";
       }
       {
         assertion = builtins.length cfg.disks <= builtins.length letters;
@@ -204,9 +253,16 @@ in
     boot.extraModprobeConfig = "options kvm_amd nested=1";
 
     # VM に渡すディスクを udisks (ファイルマネージャーの自動マウント) から隠す
-    services.udev.extraRules = lib.concatMapStrings (path: ''
-      SUBSYSTEM=="block", ENV{ID_SERIAL}=="${serialOf path}*", ENV{UDISKS_IGNORE}="1", ENV{UDISKS_AUTO}="0"
-    '') cfg.disks;
+    services.udev.extraRules =
+      lib.concatMapStrings (addr: ''
+        SUBSYSTEM=="block", KERNELS=="${addr}", ENV{UDISKS_IGNORE}="1", ENV{UDISKS_AUTO}="0"
+      '') cfg.pciDevices
+      + lib.concatMapStrings (path: ''
+        SUBSYSTEM=="block", ENV{ID_SERIAL}=="${serialOf path}*", ENV{UDISKS_IGNORE}="1", ENV{UDISKS_AUTO}="0"
+      '') cfg.disks;
+
+    # PCI パススルー用。libvirt も必要なら読み込むが、先に読み込んでおく
+    boot.kernelModules = lib.mkIf (cfg.pciDevices != [ ]) [ "vfio-pci" ];
 
     # ドメインと default ネットワークを宣言どおりに定義する
     systemd.services.physical-windows-vm-define = {
