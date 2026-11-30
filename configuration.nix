@@ -20,6 +20,7 @@ in
         ./modules/tui-utils.nix
         ./modules/laptop-power.nix
         ./modules/bluetooth-adapters.nix
+        ./modules/nvidia.nix
         ./pkgs/xrdp.nix
       ]
       # マシン固有の設定 (git 管理外)。なければ読み込まない
