@@ -84,7 +84,7 @@ nix flake show
 - **`samba-setup.sh`**: Interactive script that writes `services.sambaMount` entries into `local.nix` (marker-delimited block per mount point) and the credentials file under `/etc/samba` (root 0600). Subcommands: `add` (default), `list`, `remove <mountpoint>`
 
 ### Modular Components
-- **`modules/rnnoise.nix`**: Custom audio processing module implementing RNNoise-based microphone noise cancellation with PipeWire filter chains
+- **`modules/mic-denoise.nix`**: Microphone noise suppression with a PipeWire filter-chain (`services.micDenoise`; enable and `target` = physical mic node.name set in `local.nix`). Creates the virtual source `mic_denoise_source` (made the default source via `priority.session`); `engine` = `deepfilternet` (default, LADSPA from the `deepfilternet` package) or `rnnoise`; `controls` overrides LADSPA control values by port name. `node.dont-fallback`: when the mic is absent the source is silent instead of falling back to another input (e.g. the capture card)
 - **`modules/samba-mount.nix`**: Generic CIFS mount module (`services.sambaMount.mounts.<mountpoint>`); values are set in `local.nix`
 - **`modules/tui-utils.nix`**: TUI utilities (`programs.tuiUtils.enable`): `apps` (desktop apps / `-p` Nix packages), `fonts` (font list + preview), `settings` (launcher for nmtui, bluetui, wiremix, isd, etc.), yazi via Home Manager (fast MIME detection; no preloading under `programs.tuiUtils.yazi.networkPaths`, default = sambaMount mount points)
 - **`modules/windows-vm/`**: Windows 11 VM in a Podman container (dockur/windows, image tag pinned by `imageTag`). `win` command (`win.sh`): start/stop/rdp/web, `snapshot`/`snapshots`/`restore`/`delete` (stopped-copy of the disk to `snapshotDir`), `reset` (auto `pre-reset-*` snapshot first), `provision` (re-apply `oem/winget-config.yaml` to an existing VM via the shared folder `sharedDir` → `Z:\provision\provision.bat`). `oem/` runs only at first install
@@ -101,7 +101,7 @@ nix flake show
 - **Flakes Architecture**: Uses experimental flakes feature with nixpkgs-unstable input and Home Manager integration
 - User variables defined with let bindings at configuration top (`user1 = "applepie"`)  
 - Packages organized by functional categories (essential, development, desktop, entertainment)
-- Custom modules imported via `imports = [ ./modules/rnnoise.nix ./pkgs/xrdp.nix ]`
+- Custom modules imported via `imports = [ ./modules/mic-denoise.nix ./pkgs/xrdp.nix ]`
 - Module overlays for custom packages (Neovim flake overlay)
 - Home Manager integrated as NixOS module for user-specific configurations
 - Version pinning for stability (system.stateVersion = "25.05")
@@ -115,10 +115,8 @@ nix flake show
 - **Japanese Input**: fcitx5 with SKK and Mozc input methods
 
 ### Audio System Architecture
-- PipeWire-based audio with advanced noise cancellation
-- Custom filter chains for CM106 audio device
-- RNNoise integration for real-time microphone processing
-- Complex routing defined in separate rnnoise.nix module
+- PipeWire-based audio; microphone: Shure MV6 (USB, mono)
+- Noise suppression via PipeWire filter-chain + DeepFilterNet LADSPA (`modules/mic-denoise.nix`); apps such as Discord use the default source with their own noise suppression off
 
 ## System Characteristics
 

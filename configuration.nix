@@ -12,7 +12,7 @@ in
     imports =
       [ # Include the results of the hardware scan.
         ./hardware-configuration.nix
-        ./modules/rnnoise.nix
+        ./modules/mic-denoise.nix
         ./modules/windows-vm
         ./modules/physical-windows-vm.nix
         ./modules/desktop  # デスクトップ環境モジュール（wm.nix を含む）
@@ -32,6 +32,8 @@ in
 
     # 実機の Windows (デュアルブート) を libvirt で起動する。有効化とディスクの指定は local.nix で行う
     services.physicalWindowsVM.user = user1;
+
+    # マイク入力のノイズ除去 (DeepFilterNet)。有効化と対象マイクの指定は local.nix で行う
 
     # TUI ユーティリティ (apps / fonts / yazi / settings)
     programs.tuiUtils.enable = true;
