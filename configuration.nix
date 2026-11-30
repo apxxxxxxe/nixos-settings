@@ -130,6 +130,8 @@ in
 
     # Set your time zone.
     time.timeZone = "Asia/Tokyo";
+    # Windows とのデュアルブートで時刻がずれないよう、RTC をローカル時刻 (Windows の既定) として扱う
+    time.hardwareClockInLocalTime = true;
 
     # Select internationalisation properties.
     i18n.defaultLocale = "ja_JP.UTF-8";
