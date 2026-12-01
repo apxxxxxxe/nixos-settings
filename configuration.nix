@@ -43,9 +43,9 @@ in
     # Desktop environment: "wm", "gnome", "kde"
     services.desktop.type = "wm";
     # WM 設定（services.desktop.type = "wm" のときに適用）
+    # DPI (services.desktopWM.dpi) は環境ごとに適した値が違うので local.nix で指定する (未指定なら 96)
     services.desktopWM = {
       defaultWM = "qtile";
-      dpi = 112;
     };
 
     # Bootloader: 新規インストール時は初期値を元ファイルからコピーすること

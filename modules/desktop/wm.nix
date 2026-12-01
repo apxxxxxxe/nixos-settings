@@ -23,6 +23,12 @@ in {
       description = "Default window manager for login session and XRDP";
     };
 
+    # 値はマシン固有なので local.nix で指定する。
+    # 今はマシンごとに 1 つの固定値 (X の Xft.dpi は画面全体で 1 つ) で、次のことは扱っていない。
+    # 必要になったら対応するかもしれない:
+    #   - モニタごとに違う DPI
+    #   - 外部モニタをつないだときの DPI の自動切り替え
+    #   - XRDP で入ったときの DPI の切り替え (接続元の画面に合わせる)
     dpi = mkOption {
       type = types.int;
       default = 96;
