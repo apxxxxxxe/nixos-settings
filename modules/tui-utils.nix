@@ -7,6 +7,7 @@
 #   fonts       フォント一覧 + プレビュー (Enter でファミリー名をクリップボードへ)
 #   yazi        ファイルマネージャ
 #   settings    各種設定ツールのランチャー
+#   mouse-speed マウスの速度・加速 (Windows の「ポインターの精度を高める」再現あり, ログイン時に再適用)
 { config, lib, pkgs, ... }:
 
 with lib;
@@ -111,6 +112,159 @@ let
     '';
   };
 
+  # マウスの速度・加速を xinput (libinput) で変更する。
+  # 設定は ~/.config/mouse-speed/settings.tsv にデバイス名ごとに保存し、
+  # ログイン時に `mouse-speed --restore` (sessionCommands) で再適用する。
+  #
+  # windows プロファイル: Windows の「ポインターの精度を高める」(EPP) を libinput の
+  # custom 加速プロファイルで再現する。Windows 7 以降の EPP の計算 (MarkC / esreality の解析):
+  #   x   = c / 3.5                       c = 1 回のポーリングで届いたカウント数 (mickey)
+  #   px  = Y(x) * (画面 DPI / 150) * m   Y = SmoothMouseX/YCurve の折れ線 (既定値, 外挿あり)
+  #                                       m = ポインター速度スライダー (EPP ON: 目盛り 6 = 1.0)
+  # Windows はマウスの DPI もポーリングレートも見ず「1 ポーリングあたりのカウント数」で
+  # 計算するので、Linux 側でも同じカウントが届く (= マウス本体の DPI 設定が同じ) なら、
+  # ポーリングレート R を使って libinput の入力 (カウント/ms) → 出力 (px/ms) に変換できる:
+  #   f(v) = R/1000 * m * 96/150 * Y(v * 1000 / R / 3.5)
+  # 参考: https://www.esreality.com/post/1945096/
+  #       https://donewmouseaccel.blogspot.com/2010/02/windows-mouse-pointer-acceleration_28.html
+  mouse-speed = pkgs.writeShellApplication {
+    name = "mouse-speed";
+    runtimeInputs = with pkgs; [ fzf xinput coreutils gnugrep gnused gawk ];
+    text = ''
+      conf="''${XDG_CONFIG_HOME:-$HOME/.config}/mouse-speed/settings.tsv"
+
+      # libinput の加速設定を持つポインタデバイス: id <TAB> name
+      devices() {
+        xinput list --short | { grep 'slave  pointer' || true; } | while IFS= read -r line; do
+          id=$(sed -n 's/.*id=\([0-9]*\).*/\1/p' <<< "$line")
+          name=$(xinput list --name-only "$id")
+          if xinput list-props "$id" | grep -q 'libinput Accel Speed ('; then
+            printf '%s\t%s\n' "$id" "$name"
+          fi
+        done
+      }
+
+      prop() { xinput list-props "$1" | grep "$2 (" | sed 's/.*:\s*//'; }
+      profile_name() {
+        case "$(tr -d ' ' <<< "$1")" in
+          0,1,0) echo flat ;;
+          0,0,1) echo custom ;;
+          *) echo adaptive ;;
+        esac
+      }
+
+      # Windows EPP のカーブを libinput custom の点列に変換する
+      # 引数: 速度スライダーの目盛り (1-11) ポーリングレート (Hz)
+      # 出力: 1 行目 = step, 2 行目 = 点列 (空白区切り)
+      windows_points() {
+        awk -v notch="$1" -v hz="$2" 'BEGIN {
+          split("0.1 0.2 0.4 0.6 0.8 1.0 1.2 1.4 1.6 1.8 2.0", mult, " ")
+          # SmoothMouseXCurve / SmoothMouseYCurve の既定値 (16.16 固定小数点)
+          split("0 28181 81920 252969 2621440", X, " ")
+          split("0 70141 271360 1244160 29081600", Y, " ")
+          for (i = 1; i <= 5; i++) { X[i] /= 65536; Y[i] /= 65536 }
+          m = mult[notch] * 96 / 150
+          n = 64                                  # libinput の点数の上限
+          # 最後の 2 点が最終区間に入るようにし、その先は libinput の外挿で Windows と一致させる
+          step = X[4] * 3.5 * hz / 1000 / (n - 4)
+          print step
+          for (i = 0; i < n; i++) {
+            x = i * step * 1000 / hz / 3.5
+            for (k = 1; k < 4 && x > X[k + 1]; k++) ;
+            y = Y[k] + (Y[k + 1] - Y[k]) * (x - X[k]) / (X[k + 1] - X[k])
+            printf "%.5f%s", hz / 1000 * m * y, (i < n - 1 ? " " : "\n")
+          }
+        }'
+      }
+
+      apply() { # id value profile [hz]
+        case "$3" in
+          windows)
+            pts=$(windows_points "$2" "''${4:-125}")
+            xinput set-prop "$1" 'libinput Accel Profile Enabled' 0 0 1
+            # shellcheck disable=SC2046
+            xinput set-prop "$1" 'libinput Accel Custom Motion Points' $(sed -n 2p <<< "$pts")
+            xinput set-prop "$1" 'libinput Accel Custom Motion Step' "$(sed -n 1p <<< "$pts")"
+            ;;
+          flat)
+            xinput set-prop "$1" 'libinput Accel Profile Enabled' 0 1 0
+            xinput set-prop "$1" 'libinput Accel Speed' "$2"
+            ;;
+          *)
+            xinput set-prop "$1" 'libinput Accel Profile Enabled' 1 0 0
+            xinput set-prop "$1" 'libinput Accel Speed' "$2"
+            ;;
+        esac
+      }
+
+      save() { # name value profile [hz]
+        mkdir -p "$(dirname "$conf")"
+        touch "$conf"
+        awk -F'\t' -v n="$1" '$1 != n' "$conf" > "$conf.tmp"
+        printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "''${4:-}" >> "$conf.tmp"
+        mv "$conf.tmp" "$conf"
+      }
+
+      case "''${1:-}" in
+        --restore)
+          [ -f "$conf" ] || exit 0
+          devs=$(devices)
+          while IFS=$'\t' read -r name value profile hz; do
+            awk -F'\t' -v n="$name" '$2 == n { print $1 }' <<< "$devs" | while read -r id; do
+              apply "$id" "$value" "$profile" "$hz" || true
+            done
+          done < "$conf"
+          exit 0
+          ;;
+        --windows-points)
+          windows_points "''${2:-6}" "''${3:-125}"
+          exit 0
+          ;;
+      esac
+
+      list=$(devices | while IFS=$'\t' read -r id name; do
+        printf '%s\t%s\t(%s / 速度 %s)\n' "$id" "$name" \
+          "$(profile_name "$(prop "$id" 'libinput Accel Profile Enabled')")" \
+          "$(prop "$id" 'libinput Accel Speed')"
+      done)
+      [ -n "$list" ] || { echo "libinput のポインタデバイスが見つかりません" >&2; exit 1; }
+
+      sel=$(fzf --delimiter='\t' --with-nth=2,3 --prompt='device> ' <<< "$list") || exit 0
+      id=$(cut -f1 <<< "$sel")
+      name=$(cut -f2 <<< "$sel")
+
+      profile=$(printf '%s\n' \
+        $'windows\tWindows の「ポインターの精度を高める」を再現' \
+        $'adaptive\t加速あり (libinput 標準)' \
+        $'flat\t加速なし (移動量に比例)' \
+        | fzf --delimiter='\t' --with-nth=1,2 --prompt='加速プロファイル> ' \
+          --header="現在: $(profile_name "$(prop "$id" 'libinput Accel Profile Enabled')")" \
+        | cut -f1) || exit 0
+
+      hz=
+      if [ "$profile" = windows ]; then
+        value=$(seq 1 11 | fzf --prompt='Windows のポインター速度の目盛り (1-11, 既定 6)> ' \
+          --header='設定 > Bluetooth とデバイス > マウス > マウス ポインターの速度 (20 段階なら ÷2)' \
+          --bind 'start:pos(6)') || exit 0
+        hz=$(printf '%s\n' 125 250 500 1000 2000 4000 8000 \
+          | fzf --prompt='マウスのポーリングレート (Hz)> ' \
+            --header='Windows と Linux で同じ値になっている前提 (Logitech Bolt/Unifying は通常 125)') || exit 0
+      else
+        cur=$(prop "$id" 'libinput Accel Speed')
+        value=$(awk 'BEGIN { for (i = 10; i >= -10; i--) printf "%.1f\n", i / 10 }' \
+          | fzf --prompt="速度 (-1.0 遅い 〜 1.0 速い, 現在 $cur)> " \
+            --header='一覧にない値は入力して Enter' --print-query --bind 'enter:accept-or-print-query' \
+          | tail -n1) || exit 0
+        awk -v s="$value" 'BEGIN { exit !(s ~ /^-?[0-9]*\.?[0-9]+$/ && s >= -1 && s <= 1) }' \
+          || { echo "速度は -1.0〜1.0 で指定してください: $value" >&2; exit 1; }
+      fi
+
+      apply "$id" "$value" "$profile" "$hz"
+      save "$name" "$value" "$profile" "$hz"
+      echo "$name: $profile / $value''${hz:+ / ''${hz}Hz} (保存先: $conf)"
+    '';
+  };
+
   settings = pkgs.writeShellApplication {
     name = "settings";
     runtimeInputs = with pkgs; [ fzf coreutils util-linux ];
@@ -120,6 +274,7 @@ let
       ネットワーク (Wi-Fi / 有線 / VPN)	tui	nmtui
       Bluetooth	tui	bluetui
       音量・入出力デバイス	tui	wiremix
+      マウスの速度・加速	tui	mouse-speed
       systemd サービス・ログ	tui	isd
       プロセス・リソース	tui	btop
       ディスク使用量	tui	ncdu ~
@@ -193,6 +348,11 @@ in {
   };
 
   config = mkIf cfg.enable {
+    # mouse-speed で保存した速度をログイン時に再適用
+    services.xserver.displayManager.sessionCommands = ''
+      ${mouse-speed}/bin/mouse-speed --restore || true
+    '';
+
     home-manager.users.${cfg.user}.programs.yazi = {
       enable = true;
       package = yaziWrapped;
@@ -217,6 +377,7 @@ in {
       apps
       fonts
       settings
+      mouse-speed
 
       # ファイルマネージャ (yazi 本体は Home Manager 側) のプレビュー用
       ffmpegthumbnailer # 動画サムネイル
