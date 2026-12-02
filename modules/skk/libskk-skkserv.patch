@@ -1,0 +1,52 @@
+diff --git a/libskk/skkserv.vala b/libskk/skkserv.vala
+index e98cce3..85c8458 100644
+--- a/libskk/skkserv.vala
++++ b/libskk/skkserv.vala
+@@ -80,10 +80,12 @@ namespace Skk {
+                     throw new SkkServError.NOT_READABLE ("read error");
+                 }
+                 else if (len == 0) {
++                    // closed by the server; reconnect on the next lookup
++                    close_connection ();
+                     break;
+                 }
+                 else if (len > 0) {
+-                    if (buffer[0] != '1') {
++                    if (builder.len == 0 && buffer[0] != '1') {
+                         throw new SkkServError.INVALID_RESPONSE (
+                             "invalid response code");
+                     }
+@@ -105,6 +107,8 @@ namespace Skk {
+          * {@inheritDoc}
+          */
+         public override Candidate[] lookup (string midasi, bool okuri = false) {
++            if (connection == null)
++                reload ();
+             if (connection == null)
+                 return new Candidate[0];
+             string _midasi;
+@@ -128,6 +132,7 @@ namespace Skk {
+             } catch (SkkServError e) {
+                 return new Candidate[0];
+             } catch (GLib.Error e) {
++                close_connection ();
+                 return new Candidate[0];
+             }
+         }
+@@ -136,6 +141,8 @@ namespace Skk {
+          * {@inheritDoc}
+          */
+         public override string[] complete (string midasi) {
++            if (connection == null)
++                reload ();
+             if (connection == null)
+                 return new string[0];
+             string _midasi;
+@@ -158,6 +165,7 @@ namespace Skk {
+                 warning ("server completion failed %s", e.message);
+                 return new string[0];
+             } catch (GLib.Error e) {
++                close_connection ();
+                 warning ("server completion failed %s", e.message);
+                 return new string[0];
+             }

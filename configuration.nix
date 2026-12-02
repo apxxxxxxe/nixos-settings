@@ -21,6 +21,7 @@ in
         ./modules/laptop-power.nix
         ./modules/bluetooth-adapters.nix
         ./modules/nvidia.nix
+        ./modules/skk
         ./pkgs/xrdp.nix
       ]
       # マシン固有の設定 (git 管理外)。なければ読み込まない
@@ -152,11 +153,13 @@ in
       LC_TIME = "ja_JP.UTF-8";
     };
 
+    # SKK (fcitx5-skk + yaskkserv2 による辞書と Google CGI API for Japanese Input)
+    services.skk.enable = true;
+
     i18n.inputMethod = {
       enable = true;
       type = "fcitx5";
       fcitx5.addons = with pkgs; [
-        fcitx5-skk
         fcitx5-mozc
         fcitx5-gtk
       ];
@@ -164,8 +167,10 @@ in
       # (GTK_IM_MODULE / QT_IM_MODULE を設定しない)
       # X11 の WM / GNOME では従来どおり IM モジュール環境変数を設定する
       fcitx5.waylandFrontend = config.services.desktop.type == "kde";
-      # 入力メソッドの並び: 先頭は必ずキーボード(直接入力)にする
-      # これが無いと mozc が常時有効になり、ローマ字(英字)を直接入力できない
+      # SKK を常に有効にし、初期モードを英数にする (Ctrl+J でひらがな、l で英数に戻る)
+      # 先頭の入力メソッドが IME オフの状態にあたるので、SKK を先頭に置く。
+      # Ctrl+Space は SKK ⇔ Mozc の切り替えになる
+      # ~/.config/fcitx5/profile があるとそちらが優先される
       fcitx5.settings.inputMethod = {
         GroupOrder."0" = "Default";
         "Groups/0" = {
@@ -173,13 +178,17 @@ in
           "Default Layout" = "us";
           DefaultIM = "mozc";
         };
-        "Groups/0/Items/0".Name = "keyboard-us";
+        "Groups/0/Items/0".Name = "skk";
         "Groups/0/Items/1".Name = "mozc";
-        "Groups/0/Items/2".Name = "skk";
+        "Groups/0/Items/2".Name = "keyboard-us";
       };
-      # ホットキー: Ctrl+Space で IME のオン/オフ
+      fcitx5.settings.addons.skk.globalSection = {
+        InitialInputMode = "Latin";
+        Rule = "StickyShift"; # ; を sticky shift にする (modules/skk/rules)
+      };
+      # ホットキー: Ctrl+Space で SKK ⇔ 直前に使った IM (Mozc)
       fcitx5.settings.globalOptions = {
-        # トリガーキーで IM を順番に切り替えず、直接入力 ⇔ 直前の IM をトグルする
+        # トリガーキーで IM を順番に切り替えず、先頭の IM ⇔ 直前の IM をトグルする
         Hotkey.EnumerateWithTriggerKeys = "False";
         "Hotkey/TriggerKeys" = {
           "0" = "Control+space";
