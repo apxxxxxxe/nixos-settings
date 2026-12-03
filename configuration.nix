@@ -22,6 +22,7 @@ in
         ./modules/bluetooth-adapters.nix
         ./modules/nvidia.nix
         ./modules/skk
+        ./modules/claunch
         ./pkgs/xrdp.nix
       ]
       # マシン固有の設定 (git 管理外)。なければ読み込まない
@@ -40,6 +41,9 @@ in
 
     # TUI ユーティリティ (apps / fonts / yazi / settings)
     programs.tuiUtils.enable = true;
+
+    # 選択式ランチャー (claunch) とクイック設定パネル。マウスの指定は local.nix で行う
+    programs.claunch.enable = true;
 
     # Desktop environment: "wm", "gnome", "kde"
     services.desktop.type = "wm";
@@ -185,7 +189,10 @@ in
       fcitx5.settings.addons.skk.globalSection = {
         InitialInputMode = "Latin";
         Rule = "StickyShift"; # ; を sticky shift にする (modules/skk/rules)
+        EggLikeNewLine = "True"; # 確定の Enter をアプリに渡さない (改行・送信しない)
       };
+      # Ctrl+Q に続くキーを SKK で処理しない (herdr / tmux のプレフィックス)
+      fcitx5.settings.addons.skk.sections.PassThroughPrefixKey."0" = "Control+q";
       # ホットキー: Ctrl+Space で SKK ⇔ 直前に使った IM (Mozc)
       fcitx5.settings.globalOptions = {
         # トリガーキーで IM を順番に切り替えず、先頭の IM ⇔ 直前の IM をトグルする
