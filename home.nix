@@ -110,6 +110,14 @@
     Install.WantedBy = [ "default.target" ];
   };
 
+  # Obsidian (パッケージもここでインストール)
+  # cli.enable: obsidian.json の "cli" を true にし、`obsidian <command>` での CLI 操作を有効化する。
+  # obsidian.json は activation 時に既存内容へマージされるため、手動で追加した vault は保持される。
+  programs.obsidian = {
+    enable = true;
+    cli.enable = true;
+  };
+
   # Let Home Manager install and manage itself.
   programs.home-manager.enable = true;
 }

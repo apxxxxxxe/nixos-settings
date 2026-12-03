@@ -72,7 +72,11 @@ in
     # 7sKB など QMK キーボードは自前で同等の機能を持つので keyd を通さない。
     services.keyd = {
       enable = true;
-      keyboards.default = {
+      keyboards.default = let
+        # tap-hold (overloadt2) にしているキー
+        tapHoldKeys = [ "v" "m" "c" "comma" "slash" ];
+        withMod = mod: lib.genAttrs tapHoldKeys (k: "${mod}-${k}");
+      in {
         ids = [ "0001:0001" ];
         # 7sKB (7skb.vil) のキーマップを元にした割り当て
         settings.main = {
@@ -124,6 +128,17 @@ in
           h = "A-left"; j = "C-tab"; k = "C-S-tab"; l = "A-right";
           comma = "S-leftbrace"; dot = "S-rightbrace";
         };
+
+        # 修飾キーを押している間は tap-hold キーを即時入力にする。
+        # overloadt2 はタップ確定 (キーを離した時点) の修飾キー状態で送るため、
+        # Ctrl↓ c↓ Ctrl↑ c↑ だと Ctrl が外れて "c" になってしまう (QMK はイベントを順に処理するので Ctrl+C)。
+        # keyd では修飾キーもレイヤーなので、各修飾レイヤーで押下時点の修飾付きキーを割り当てる。
+        # (他の修飾キーも同時に押していればそれも付く: Ctrl+Shift+c → C-S-c)
+        settings.control = withMod "C";
+        settings.shift = withMod "S";
+        settings.alt = withMod "A";
+        settings.meta = withMod "M";
+        settings.altgr = withMod "G";
       };
     };
 
@@ -350,8 +365,7 @@ in
 
         anki
 
-        # markdown editor
-        obsidian
+        # markdown editor: obsidian は home.nix の programs.obsidian で管理
 
 				remmina
 
