@@ -2,6 +2,7 @@
 #
 #   claunch          ランチャーを出す / 隠す (常駐していなければ起動する)
 #   claunch panel    クイック設定パネルを出す / 隠す
+#   claunch add <パスか URL>...  空いている所へ登録する (yazi では c l)
 #   claunch daemon   常駐だけする (ログイン時に sessionCommands から起動)
 #
 # - 登録は ~/.config/claunch/items.json。頻繁に変えるので Nix では管理しない
@@ -31,6 +32,7 @@ let
   claunch = pkgs.writeShellScriptBin "claunch" ''
     export GI_TYPELIB_PATH=${typelibs}
     export GSETTINGS_SCHEMA_DIR=${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}/glib-2.0/schemas
+    export CLAUNCH_GIO=${pkgs.glib.bin}/bin/gio  # .desktop の起動用 (PATH には無い)
     exec ${py}/bin/python3 ${src}/claunch.py "$@"
   '';
 
@@ -77,7 +79,11 @@ in {
 
   config = mkIf cfg.enable (mkMerge [
     {
-      environment.systemPackages = [ claunch pkgs.ddcutil ];
+      environment.systemPackages = [ claunch pkgs.ddcutil pkgs.libnotify ];
+      # yazi で選んだファイルをランチャーへ登録する
+      home-manager.users.${cfg.user}.programs.yazi.keymap.mgr.prepend_keymap = [
+        { on = [ "c" "l" ]; run = "shell -- claunch add %s"; desc = "Add to claunch"; }
+      ];
       hardware.i2c.enable = true;
       users.users.${cfg.user}.extraGroups = [ "i2c" ];
       services.xserver.displayManager.sessionCommands = ''

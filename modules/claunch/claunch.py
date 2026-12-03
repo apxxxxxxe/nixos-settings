@@ -21,13 +21,14 @@ from urllib.parse import unquote, urlparse
 
 # このプログラムのためだけの変数。起動するアプリには渡さない
 CHILD_ENV = {k: v for k, v in os.environ.items()
-             if k not in ("GI_TYPELIB_PATH", "GSETTINGS_SCHEMA_DIR")}
+             if k not in ("GI_TYPELIB_PATH", "GSETTINGS_SCHEMA_DIR", "CLAUNCH_GIO")}
 
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
 SOCK = RUNTIME / "claunch.sock"
 CHORD_SOCK = "/run/mouse-chord/socket"
 CONF = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "claunch"
 ITEMS = CONF / "items.json"
+HERDR = Path.home() / ".config/qtile/herdr_settings.sh"  # 端末で動くアプリはここで開く
 
 COLS, ROWS, CELL, ICON = 5, 4, 48, 32
 HOVER_MS = 250  # サブメニューが開くまで (CLaunch の AutoMenuDelay)
@@ -47,9 +48,14 @@ def send_command(cmd):
 
 COMMAND = sys.argv[1] if len(sys.argv) > 1 else "toggle"
 if __name__ == "__main__":
-    if COMMAND not in ("toggle", "panel", "daemon"):
-        sys.exit("usage: claunch [toggle|panel|daemon]")
-    if send_command("ping" if COMMAND == "daemon" else COMMAND):
+    if COMMAND not in ("toggle", "panel", "daemon", "add") or (COMMAND == "add" and len(sys.argv) < 3):
+        sys.exit("usage: claunch [toggle|panel|daemon|add <パスか URL>...]")
+    if COMMAND == "add":
+        ADD = [a if urlparse(a).scheme else os.path.abspath(a) for a in sys.argv[2:]]
+        message = "add\n" + "\n".join(ADD)
+    else:
+        message = "ping" if COMMAND == "daemon" else COMMAND
+    if send_command(message):
         sys.exit(0)  # もう常駐している
 
 import gi  # noqa: E402
@@ -110,12 +116,55 @@ def save(data):
     os.replace(tmp, ITEMS)
 
 
+def add_uris(data, uris):
+    """空いている所へ登録する (一杯なら次のページ)。登録した名前を返す"""
+    names = []
+    for u in uris:
+        it = item_from_uri(u)
+        if not it:
+            continue
+        for page in data["pages"]:
+            used = {i.get("pos") for i in page["items"]}
+            pos = next((p for p in range(COLS * ROWS) if p not in used), None)
+            if pos is not None:
+                break
+        else:
+            page, pos = {"name": str(len(data["pages"]) + 1), "items": []}, 0
+            data["pages"].append(page)
+        it["pos"] = pos
+        page["items"].append(it)
+        names.append(it["name"])
+    if names:
+        save(data)
+    return names
+
+
 def is_sub(it):
     return it.get("type") == "submenu"
 
 
+def desktop_info(path):
+    """"app:<ID>.desktop" か .desktop ファイルのパスから DesktopAppInfo を得る。
+    Nix の更新でパスが変わるので、インストール済みアプリは ID で覚える"""
+    try:
+        if path.startswith("app:"):
+            return Gio.DesktopAppInfo.new(path[4:])
+        if path.endswith(".desktop") and os.path.isfile(path):
+            return Gio.DesktopAppInfo.new_from_filename(path)
+    except TypeError:
+        pass
+    return None
+
+
 def supported(it):
-    return is_sub(it) or bool(it.get("path")) and not WINPATH.match(it["path"])
+    path = it.get("path", "")
+    if path.startswith("app:"):
+        return desktop_info(path) is not None
+    return is_sub(it) or bool(path) and not WINPATH.match(path)
+
+
+def app_item(info):
+    return {"name": info.get_display_name(), "path": "app:" + info.get_id()}
 
 
 def item_from_uri(uri):
@@ -124,12 +173,12 @@ def item_from_uri(uri):
     if u.scheme == "file":
         path = unquote(u.path)
         if path.endswith(".desktop"):
-            try:
-                info = Gio.DesktopAppInfo.new_from_filename(path)
-                if info:
-                    return {"name": info.get_display_name(), "path": path}
-            except TypeError:
-                pass
+            info = desktop_info(path)
+            if info:
+                same = desktop_info("app:" + os.path.basename(path))
+                if same and os.path.realpath(same.get_filename()) == os.path.realpath(path):
+                    return app_item(same)
+                return {"name": info.get_display_name(), "path": path}
         return {"name": Path(path).stem if os.path.isfile(path) else Path(path).name or path,
                 "path": path}
     if u.scheme:
@@ -154,8 +203,13 @@ def launch(it):
     path = os.path.expanduser(it["path"])
     args = shlex.split(it.get("args", ""))
     cwd = os.path.expanduser(it["dir"]) if it.get("dir") else None
-    if path.endswith(".desktop") and os.path.isfile(path):
-        spawn(["gio", "launch", path, *args], cwd)
+    info = desktop_info(path)
+    if info and info.get_boolean("Terminal") and HERDR.exists():
+        cmd = re.sub(r"%[a-zA-Z]", "", info.get_commandline() or "")
+        spawn([str(HERDR), *shlex.split(cmd), *args])
+    elif info:
+        path = info.get_filename()
+        spawn([os.environ.get("CLAUNCH_GIO", "gio"), "launch", path, *args], cwd)
     elif path.lower().endswith((".exe", ".bat")) and os.path.isfile(path):
         spawn(["wine", path, *args], cwd or os.path.dirname(path))
     elif os.path.isabs(path):
@@ -195,12 +249,10 @@ def icon_source(it):
         return steam_icon(m[1]) or "steam"
     if path.startswith("trash:"):
         return "user-trash"
-    if path.endswith(".desktop") and os.path.isfile(path):
-        try:
-            g = Gio.DesktopAppInfo.new_from_filename(path).get_icon()
-            return g.to_string() if g else "application-x-executable"
-        except (TypeError, AttributeError):
-            return "application-x-executable"
+    info = desktop_info(path)
+    if info:
+        g = info.get_icon()
+        return g.to_string() if g else "application-x-executable"
     if os.path.isdir(path):
         return "folder"
     if os.path.isfile(path):
@@ -236,6 +288,14 @@ def icon_pixbuf(it):
     return pb
 
 
+def notify_added(names):
+    text = "、".join(names) + " を追加しました" if names else "追加できるものがありませんでした"
+    try:
+        spawn(["notify-send", "CLaunch", text])
+    except OSError:
+        print(text)
+
+
 # ---- 窓 --------------------------------------------------------------------
 
 def pointer():
@@ -257,6 +317,7 @@ class Popups:
 
     def __init__(self):
         self.wins = []
+        self.extra = []  # 一緒に閉じる窓 (アプリ一覧)
         self.pinned = False
         self._retry = 0
 
@@ -294,13 +355,13 @@ class Popups:
     def close(self):
         if self.wins:
             self.ungrab()
-        for w in reversed(self.wins):
+        for w in self.extra + self.wins[::-1]:
             w.destroy()
-        self.wins = []
+        self.wins, self.extra = [], []
         self.pinned = False
 
     def _press(self, _w, ev):
-        for w in self.wins:
+        for w in self.wins + self.extra:
             x, y = w.get_position()
             a = w.get_allocation()
             if x <= ev.x_root < x + a.width and y <= ev.y_root < y + a.height:
@@ -327,6 +388,7 @@ class Launcher(Popups):
         self.lists = []           # wins と並ぶ、各窓が見せているリスト
         self._hover = 0
         self._dialog = False
+        self.picker = None        # アプリ一覧を出しているとき {"query", "dest"}
 
     # 開閉
     def toggle(self):
@@ -337,9 +399,17 @@ class Launcher(Popups):
             return
         self.data = load()  # 手で編集されていても反映する
         self.page = min(self.page, len(self.data["pages"]) - 1)
+        self.picker = None
         x, y = pointer()
         self.origin = (x - COLS * (CELL + 2) // 2, y - ROWS * (CELL + 2) // 2)
         self.show_root()
+
+    def add(self, uris):
+        """claunch add から"""
+        if not self.wins and not self._dialog:
+            self.data = load()
+        notify_added(add_uris(self.data, uris))
+        self.reopen()
 
     def show_root(self):
         self.close()
@@ -354,6 +424,11 @@ class Launcher(Popups):
         pin.set_active(self.pinned)
         pin.connect("toggled", self._toggle_pin)
         bar.pack_end(pin, False, False, 0)
+        self.pin = pin
+        plus = Gtk.Button(label="＋")
+        plus.set_tooltip_text("アプリを追加")
+        plus.connect("clicked", lambda _b: GLib.idle_add(self.toggle_picker))
+        bar.pack_end(plus, False, False, 2)
         box.pack_start(bar, False, False, 0)
         if len(self.data["pages"]) > 1:
             tabs = Gtk.Box()
@@ -374,6 +449,8 @@ class Launcher(Popups):
         place(w, *self.origin)
         w.show()
         self.wins, self.lists = [w], [items]
+        if self.picker:
+            self._show_picker()
         self.grab()
 
     def _frame(self, w):
@@ -424,6 +501,158 @@ class Launcher(Popups):
         self.wins.append(w)
         self.lists.append(it["items"])
 
+    # アプリの一覧
+    def toggle_picker(self, dest=None):
+        """dest = (窓の段, リスト, 位置)。無ければ今のページの空いている所へ足す"""
+        self.picker = None if self.picker and dest is None else {"query": "", "dest": dest}
+        self.show_root()  # 検索のキー入力を受けるため、ピンは外れる
+        return False
+
+    def _show_picker(self):
+        w = self.new_window()
+        box = self._frame(w)
+        head = Gtk.Label(xalign=0)
+        head.get_style_context().add_class("cl-caption")
+        box.pack_start(head, False, False, 0)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sc.add(col)
+        sc.set_size_request(260, 420)
+        box.pack_start(sc, True, True, 0)
+        rows = []
+        infos = {i.get_id(): i for i in Gio.AppInfo.get_all() if i.should_show() and i.get_id()}
+        for info in sorted(infos.values(), key=lambda i: i.get_display_name().lower()):
+            it = app_item(info)
+            row = self._app_row(it)
+            words = [it["name"], info.get_id(), info.get_executable() or "", *(info.get_keywords() or [])]
+            rows.append((" ".join(words).lower(), row))
+            col.pack_start(row, False, False, 0)
+
+        def apply_filter():
+            q = self.picker["query"]
+            head.set_text(f"検索: {q}" if q else "アプリを追加 (クリックかドラッグ / 入力で検索)")
+            for text, row in rows:
+                row.set_visible(all(p in text for p in q.lower().split()))
+
+        self.picker["filter"] = apply_filter
+        box.show_all()
+        apply_filter()
+        g = Gdk.Display.get_default().get_monitor_at_point(*pointer()).get_geometry()
+        bx, by = self.wins[0].get_position()
+        _, size = w.get_preferred_size()
+        x = bx - size.width  # サブメニューは右に開くので左に出す
+        place(w, x if x >= g.x else bx + self.wins[0].get_preferred_size()[1].width, by)
+        w.show()
+        self.extra = [w]
+
+    def _app_row(self, it):
+        ev = Gtk.EventBox()
+        row = Gtk.Box(spacing=6)
+        row.get_style_context().add_class("cl-cell")
+        row.pack_start(Gtk.Image.new_from_pixbuf(icon_pixbuf(it)), False, False, 4)
+        lab = Gtk.Label(label=it["name"], xalign=0)
+        lab.set_max_width_chars(28)
+        lab.set_ellipsize(3)
+        row.pack_start(lab, True, True, 0)
+        ev.add(row)
+        ev.set_tooltip_text(it["path"][4:])
+        ev.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+                      | Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
+        self._drag_source(ev, None, it)
+        ev.connect("enter-notify-event", lambda w, _e: w.get_child().set_state_flags(
+            Gtk.StateFlags.PRELIGHT, False))
+        ev.connect("leave-notify-event", self._leave)
+        ev.connect("button-press-event", self._app_press)
+        ev.connect("button-release-event", self._app_release, it)
+        return ev
+
+    def _app_press(self, w, ev):
+        if ev.button == 1:
+            self.pressed, self.press_at = w, (ev.x_root, ev.y_root)
+            w.get_child().set_state_flags(Gtk.StateFlags.ACTIVE, False)
+        return False
+
+    def _app_release(self, w, ev, it):
+        if ev.button == 1:
+            self.pressed = None
+        w.get_child().unset_state_flags(Gtk.StateFlags.ACTIVE)
+        a = w.get_allocation()
+        if ev.button != 1 or self.drag or not (0 <= ev.x < a.width and 0 <= ev.y < a.height):
+            return False
+        level, items, index = self.picker["dest"] or (0, self.data["pages"][self.page]["items"], -1)
+        if level == 0 and self._free(items) is None:
+            return True
+        if level == 0 and index < 0:
+            index = self._free(items)
+        self.insert(level, items, None, index, dict(it))
+        self.picker["dest"] = None  # 続けて足すぶんは空いている所へ
+        save(self.data)
+        GLib.idle_add(self.reopen)
+        return True
+
+    def _key(self, w, ev):
+        if self.picker and self.extra:
+            q = self.picker["query"]
+            ch = Gdk.keyval_to_unicode(ev.keyval)
+            if ev.keyval == Gdk.KEY_Escape and q:
+                self.picker["query"] = ""
+            elif ev.keyval == Gdk.KEY_BackSpace:
+                self.picker["query"] = q[:-1]
+            elif ch >= 32 and ch != 127 and not ev.state & (Gdk.ModifierType.CONTROL_MASK
+                                                           | Gdk.ModifierType.MOD1_MASK
+                                                           | Gdk.ModifierType.MOD4_MASK):
+                self.picker["query"] = q + chr(ch)
+            else:
+                return super()._key(w, ev)
+            self.picker["filter"]()
+            return True
+        return super()._key(w, ev)
+
+    def new_window(self):
+        w = super().new_window()
+        w.add_events(Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK)
+        w.connect("motion-notify-event", self._window_motion)
+        w.connect("button-release-event", self._window_release)
+        return w
+
+    def _window_motion(self, _w, ev):
+        """速く動かして最初の動きでボタンの外へ出ると GTK はドラッグを始めないので、ここで始める"""
+        src = self.pressed
+        if src is None or self.drag or self.pinned or not ev.state & Gdk.ModifierType.BUTTON1_MASK:
+            return False
+        x, y = self.press_at
+        if src.drag_check_threshold(int(x), int(y), int(ev.x_root), int(ev.y_root)):
+            src.drag_begin_with_coordinates(src.drag_source_get_target_list(),
+                                            Gdk.DragAction.MOVE, 1, ev, -1, -1)
+        return False
+
+    def _press(self, w, ev):
+        """外側なら全部閉じる。窓の中なら、その窓から開いたサブメニューを閉じる
+        (項目の上では、ドラッグかもしれないので離したときに閉じる)"""
+        if super()._press(w, ev):
+            return True
+        if not self.pressed:
+            self._cancel_hover()
+            self.close_from((self.wins.index(w) if w in self.wins else 0) + 1)
+        return False
+
+    def _window_release(self, _w, ev):
+        if ev.button == 1 and self.pressed:
+            self.pressed.get_child().unset_state_flags(Gtk.StateFlags.ACTIVE)
+            self.pressed = None
+        return False
+
+    def _drag_source(self, ev, items, it):
+        ev.drag_source_set(Gdk.ModifierType.BUTTON1_MASK,
+                           [Gtk.TargetEntry.new(DND_ITEM, Gtk.TargetFlags.SAME_APP, 0)],
+                           Gdk.DragAction.MOVE)
+        ev.drag_source_set_icon_pixbuf(icon_pixbuf(it))
+        ev.connect("drag-begin", self._drag_begin, items, it)
+        ev.connect("drag-data-get", lambda _w, _c, sel, _i, _t:
+                   sel.set(Gdk.Atom.intern(DND_ITEM, False), 8, b"1"))
+        ev.connect("drag-failed", lambda *_: True)
+        ev.connect("drag-end", self._drag_end)
+
     # 項目
     def _cell(self, level, items, it, index):
         ev = Gtk.EventBox()
@@ -449,15 +678,7 @@ class Launcher(Popups):
                 if is_sub(it):
                     row.pack_end(Gtk.Label(label="▸"), False, False, 4)
             ev.connect("button-release-event", self._release, level, items, it)
-            ev.drag_source_set(Gdk.ModifierType.BUTTON1_MASK,
-                               [Gtk.TargetEntry.new(DND_ITEM, Gtk.TargetFlags.SAME_APP, 0)],
-                               Gdk.DragAction.MOVE)
-            ev.drag_source_set_icon_pixbuf(icon_pixbuf(it))
-            ev.connect("drag-begin", self._drag_begin, items, it)
-            ev.connect("drag-data-get", lambda _w, _c, sel, _i, _t:
-                       sel.set(Gdk.Atom.intern(DND_ITEM, False), 8, b"1"))
-            ev.connect("drag-failed", lambda *_: True)
-            ev.connect("drag-end", self._drag_end)
+            self._drag_source(ev, items, it)
         ev.set_size_request(CELL if level == 0 else 180, CELL if level == 0 else ICON + 6)
         ev.add(row)
         ev.connect("button-press-event", self._cell_press, level, items, it, index)
@@ -476,15 +697,15 @@ class Launcher(Popups):
 
     def _cell_press(self, w, ev, level, items, it, index):
         if ev.button == 3:
+            self._cancel_hover()
+            self.close_from(level + 1)
             self._menu(ev, level, items, it, index)
             return True
         if ev.button == 1:
             if it:
-                self.pressed = w
+                self.pressed, self.press_at = w, (ev.x_root, ev.y_root)
                 w.get_child().set_state_flags(Gtk.StateFlags.ACTIVE, False)
-            else:
-                self.close_from(level + 1)
-        return False
+        return False  # 空きマスは _press が閉じる
 
     def _release(self, w, ev, level, items, it):
         if ev.button == 1:
@@ -493,6 +714,9 @@ class Launcher(Popups):
         a = w.get_allocation()
         if ev.button != 1 or self.drag or not (0 <= ev.x < a.width and 0 <= ev.y < a.height):
             return False
+        if not is_sub(it):
+            self._cancel_hover()
+            self.close_from(level + 1)
         if is_sub(it):
             if level == 0 and len(self.lists) > 1 and self.lists[1] is it["items"]:
                 self.close_from(1)  # 開いているものをもう一度押したら閉じる
@@ -553,6 +777,13 @@ class Launcher(Popups):
         return True
 
     def _toggle_pin(self, b):
+        self._cancel_hover()
+        self.close_from(1)
+        if b.get_active() and self.picker:
+            self.picker = None
+            for w in self.extra:
+                w.destroy()
+            self.extra = []
         self._set_pinned(b.get_active())
 
     def _set_pinned(self, on):
@@ -579,7 +810,7 @@ class Launcher(Popups):
             pinned = self.pinned
             self.show_root()
             if pinned:
-                self._set_pinned(True)
+                self.pin.set_active(True)
         return False
 
     def _drag_motion(self, w, ctx, _x, _y, time, level, it):
@@ -606,6 +837,9 @@ class Launcher(Popups):
         done = False
         if info == 0 and self.drag:
             src, moving = self.drag
+            if src is None:  # アプリ一覧から。一覧の項目はそのまま残す
+                moving = dict(moving)
+                src = [moving]
             done = self.move(src, moving, level, items, it, index)
         elif info in (1, 2):
             uris = sel.get_uris() if info == 1 else (sel.get_text() or "").splitlines()
@@ -683,6 +917,9 @@ class Launcher(Popups):
                     ["xdg-open", os.path.dirname(os.path.expanduser(it["path"]))]))
             add("削除…", lambda: self._delete(items, it))
             m.append(Gtk.SeparatorMenuItem())
+        app = Gtk.MenuItem(label="アプリを追加…")
+        app.connect("activate", lambda _i: GLib.idle_add(self.toggle_picker, (level, items, index)))
+        m.append(app)
         add("ファイルを追加…", lambda: self._choose(level, items, index, False))
         add("フォルダを追加…", lambda: self._choose(level, items, index, True))
         add("URL・コマンドを追加…", lambda: self._new(level, items, index, {"name": "", "path": ""}))
@@ -716,7 +953,7 @@ class Launcher(Popups):
         if was_open:
             self.show_root()
             if pinned:
-                self._set_pinned(True)
+                self.pin.set_active(True)
         return False
 
     def _error(self, text):
@@ -869,10 +1106,19 @@ def main():
         c, _ = srv.accept()
         with c:
             c.settimeout(0.5)
+            buf = b""
             try:
-                cmd = c.recv(64).decode(errors="replace")
+                while len(buf) < 1 << 20:
+                    part = c.recv(65536)
+                    if not part:
+                        break
+                    buf += part
             except OSError:
                 return True
+        cmd, _, rest = buf.decode(errors="replace").partition("\n")
+        if cmd == "add":
+            once(lambda: launcher.add(rest.splitlines()))()
+            return True
         {"toggle": open_launcher, "panel": open_panel}.get(cmd, lambda: None)()
         return True
 
@@ -888,4 +1134,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if COMMAND == "add":  # 常駐していないとき
+        notify_added(add_uris(load(), ADD))
+    else:
+        main()

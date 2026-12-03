@@ -23,6 +23,7 @@ in
         ./modules/nvidia.nix
         ./modules/skk
         ./modules/claunch
+        ./modules/file-manager.nix
         ./pkgs/xrdp.nix
       ]
       # マシン固有の設定 (git 管理外)。なければ読み込まない
@@ -44,6 +45,9 @@ in
 
     # 選択式ランチャー (claunch) とクイック設定パネル。マウスの指定は local.nix で行う
     programs.claunch.enable = true;
+
+    # GUI のファイルマネージャ (Thunar)
+    services.fileManager.enable = true;
 
     # Desktop environment: "wm", "gnome", "kde"
     services.desktop.type = "wm";
