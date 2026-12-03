@@ -1,0 +1,105 @@
+--- a/src/skk.h	2026-12-03 21:13:58.946828658 +0900
++++ b/src/skk.h	2026-12-03 21:13:58.967481188 +0900
+@@ -127,6 +127,12 @@
+         this, "NTriggersToShowCandWin",
+         _("Number candidate of Triggers To Show Candidate Window"), 4,
+         IntConstrain(0, 7)};
++    KeyListOption passThroughPrefixKey{
++        this,
++        "PassThroughPrefixKey",
++        _("Pass this key and the next key through to the application"),
++        {},
++        KeyListConstrain()};
+     ExternalOption dictionary{this, "Dict", _("Dictionary"),
+                               "fcitx://config/addon/skk/dictionary_list"};);
+ 
+@@ -218,6 +224,7 @@
+     void reset();
+ 
+ private:
++    bool handlePassThrough(KeyEvent &keyEvent);
+     bool handleCandidate(KeyEvent &keyEvent);
+     void updateInputMode();
+     void updatePreedit();
+@@ -260,6 +267,7 @@
+     GObjectUniquePtr<SkkContext> context_;
+     bool inKeyEventScope_ = false;
+     bool pendingUpdateUI_ = false;
++    bool passNextKey_ = false;
+ };
+ 
+ } // namespace fcitx
+--- a/src/skk.cpp	2026-12-03 21:13:58.946783011 +0900
++++ b/src/skk.cpp	2026-12-03 21:14:41.655164759 +0900
+@@ -641,6 +641,9 @@
+ 
+ void SkkState::keyEvent(KeyEvent &keyEvent) {
+     KeyEventScope keyEventScope(*this);
++    if (handlePassThrough(keyEvent)) {
++        return;
++    }
+     if (handleCandidate(keyEvent)) {
+         return;
+     }
+@@ -659,16 +662,47 @@
+         return;
+     }
+ 
+-    if (skk_context_process_key_event(context_.get(), key.get())) {
++    auto isPlainLatin = [this]() {
++        return skk_context_get_input_mode(context_.get()) ==
++                   SKK_INPUT_MODE_LATIN &&
++               !skk_context_get_preedit(context_.get())[0];
++    };
++    const bool wasPlainLatin = isPlainLatin();
++    const bool handled =
++        skk_context_process_key_event(context_.get(), key.get());
++
++    UniqueCPtr<char, g_free> str{skk_context_poll_output(context_.get())};
++
++    // In latin mode, let the application see the key event itself instead of
++    // committing the same character, so that its key bindings work.
++    if (handled && wasPlainLatin && isPlainLatin() && str && str.get()[0] &&
++        Key::keySymToUTF8(keyEvent.rawKey().sym()) == str.get()) {
++        return;
++    }
++
++    if (handled) {
+         keyEvent.filterAndAccept();
+     }
+ 
+-    if (auto str =
+-            UniqueCPtr<char, g_free>{skk_context_poll_output(context_.get())}) {
+-        if (str && str.get()[0]) {
+-            ic_->commitString(str.get());
+-        }
++    if (str && str.get()[0]) {
++        ic_->commitString(str.get());
++    }
++}
++
++bool SkkState::handlePassThrough(KeyEvent &keyEvent) {
++    if (keyEvent.isRelease() || keyEvent.rawKey().isModifier()) {
++        return false;
++    }
++    if (passNextKey_) {
++        passNextKey_ = false;
++        return true;
++    }
++    if (!skk_context_get_preedit(context_.get())[0] &&
++        keyEvent.key().checkKeyList(*engine_->config().passThroughPrefixKey)) {
++        passNextKey_ = true;
++        return true;
+     }
++    return false;
+ }
+ 
+ bool SkkState::handleCandidate(KeyEvent &keyEvent) {
+@@ -798,6 +832,7 @@
+ void SkkState::updatePreedit() { updateUI(); }
+ 
+ void SkkState::reset() {
++    passNextKey_ = false;
+     skk_context_reset(context());
+     updateUI();
+ }

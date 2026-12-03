@@ -10,6 +10,10 @@
 # - Google の応答は /var/cache/yaskkserv2 にキャッシュする (入力内容を含むので 0700)
 # - libskk は skkserv が切断されると再接続せず、4096 バイトを超える応答も扱えないため、
 #   libskk-skkserv.patch で直す
+# - libskk-backspace.patch: 変換中 (▼) の BackSpace / C-h を「確定して 1 字削除」から「前の候補」に変える
+#   (先頭の候補では ▽ に戻る)
+# - fcitx5-skk-passthrough.patch: 英数モードの文字をキーイベントのままアプリに渡す。
+#   また PassThroughPrefixKey のキーとその次のキーは、どのモードでもアプリに渡す (入力途中を除く)
 # - ~/.local/share/fcitx5/skk/dictionary_list があると (fcitx5-configtool で辞書を編集すると作られる)
 #   ここで設定した辞書リストは使われない
 { config, lib, pkgs, ... }:
@@ -31,7 +35,7 @@ let
     '';
 
   libskk = pkgs.libskk.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./libskk-skkserv.patch ];
+    patches = (old.patches or [ ]) ++ [ ./libskk-skkserv.patch ./libskk-backspace.patch ];
     # ; を sticky shift にするルール。~/.config/libskk/rules に同名のものがあればそちらが優先される
     postInstall = (old.postInstall or "") + ''
       cp -r ${./rules/StickyShift} $out/share/libskk/rules/StickyShift
@@ -45,6 +49,7 @@ let
   '';
 
   fcitx5-skk = (pkgs.fcitx5-skk.override { inherit libskk; }).overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./fcitx5-skk-passthrough.patch ];
     postInstall = (old.postInstall or "") + ''
       install -m644 ${dictionaryList} $out/share/fcitx5/skk/dictionary_list
     '';

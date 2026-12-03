@@ -1,0 +1,33 @@
+--- a/libskk/state.vala	2026-12-03 21:13:58.941048176 +0900
++++ b/libskk/state.vala	2026-12-03 21:13:58.966486925 +0900
+@@ -1080,10 +1080,16 @@
+             if (command == null && key.code == 0)
+                 return true;
+ 
+-            if (command == "previous-candidate") {
+-                if (!state.candidates.previous ()) {
++            if (command == "previous-candidate" || command == "delete") {
++                // previous () fails in the middle of the first page
++                if (!state.candidates.previous () &&
++                    !state.candidates.cursor_up ()) {
+                     state.candidates.clear ();
+-                    state.handler_type = typeof (StartStateHandler);
++                    if (state.abbrev.len > 0) {
++                        state.handler_type = typeof (AbbrevStateHandler);
++                    } else {
++                        state.handler_type = typeof (StartStateHandler);
++                    }
+                 }
+                 return true;
+             }
+--- a/tests/basic.c	2026-12-03 21:15:48.264013303 +0900
++++ b/tests/basic.c	2026-12-03 21:15:48.270775266 +0900
+@@ -135,7 +135,7 @@
+   {
+     { SKK_INPUT_MODE_HIRAGANA, "A DEL", "▽", "", SKK_INPUT_MODE_HIRAGANA },
+     { SKK_INPUT_MODE_HIRAGANA, "A DEL DEL", "", "", SKK_INPUT_MODE_HIRAGANA },
+-    { SKK_INPUT_MODE_HIRAGANA, "A i s a t s u SPC DEL", "", "挨", SKK_INPUT_MODE_HIRAGANA },
++    { SKK_INPUT_MODE_HIRAGANA, "A i s a t s u SPC DEL", "▽あいさつ", "", SKK_INPUT_MODE_HIRAGANA },
+     { SKK_INPUT_MODE_HIRAGANA, "A C-h", "▽", "", SKK_INPUT_MODE_HIRAGANA },
+     { SKK_INPUT_MODE_HIRAGANA, "A C-h C-h", "", "", SKK_INPUT_MODE_HIRAGANA },
+     { SKK_INPUT_MODE_HIRAGANA, "E B DEL", "▽え", "", SKK_INPUT_MODE_HIRAGANA },
