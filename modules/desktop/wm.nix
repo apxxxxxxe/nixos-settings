@@ -23,6 +23,12 @@ in {
       description = "Default window manager for login session and XRDP";
     };
 
+    # 値はマシン固有なので local.nix で指定する。
+    # 今はマシンごとに 1 つの固定値 (X の Xft.dpi は画面全体で 1 つ) で、次のことは扱っていない。
+    # 必要になったら対応するかもしれない:
+    #   - モニタごとに違う DPI
+    #   - 外部モニタをつないだときの DPI の自動切り替え
+    #   - XRDP で入ったときの DPI の切り替え (接続元の画面に合わせる)
     dpi = mkOption {
       type = types.int;
       default = 96;
@@ -146,44 +152,47 @@ in {
     ];
 
     # Picom コンポジター
-    services.picom = {
-      enable = true;
-      backend = "glx";
-      vSync = true;
+    # 設定は window rules（libconfig のリスト "( ... )"）で書く。NixOS モジュールの
+    # settings はリストを配列 "[ ... ]" にしか出力できず rules を書けないので、
+    # 設定ファイルを直接作って ExecStart を差し替える（サービス定義はモジュールのまま）。
+    services.picom.enable = true;
+    systemd.user.services.picom.serviceConfig.ExecStart = mkForce
+      "${getExe config.services.picom.package} --config ${pkgs.writeText "picom.conf" ''
+        backend = "glx";
+        vsync = true;
+        fading = false;
 
-      # 影の設定
-      shadow = true;
-      shadowOpacity = 0.5;
-      shadowOffsets = [ (-7) (-7) ];
-      shadowExclude = [
-        "name = 'Notification'"
-        "class_g = 'Conky'"
-        "window_type = 'dock'"
-        "window_type = 'desktop'"
-      ];
+        shadow = true;
+        shadow-opacity = 0.5;
+        shadow-offset-x = -7;
+        shadow-offset-y = -7;
 
-      # タスクバー（dock）のみ透明化
-      opacityRules = [
-        "85:window_type = 'dock'"
-      ];
-
-      settings = {
         # 全ウィンドウに角丸（12px）
         corner-radius = 12;
-        # warpd の normal モードのカーソル (10px 前後の四角いウィンドウ) は
-        # 角丸で全部削られて見えなくなるので除外する
-        rounded-corners-exclude = [
-          "class_g = 'warpd'"
-        ];
 
-        # タスクバー（dock）のみブラー
         blur-method = "dual_kawase";
         blur-size = 10;
-        blur-background-exclude = [
-          "window_type != 'dock'"
-        ];
-      };
-    };
+
+        # 後のルールほど優先される
+        rules = (
+          # タスクバー（dock）のみ透明化・ブラー、影なし
+          { match = "window_type != 'dock'"; blur-background = false; },
+          { match = "window_type = 'dock'"; opacity = 0.85; shadow = false; },
+          { match = "name = 'Notification' || class_g = 'Conky' || window_type = 'desktop'"; shadow = false; },
+          # warpd の normal モードのカーソル (10px 前後の四角いウィンドウ) は
+          # 角丸で全部削られて見えなくなるので除外する
+          { match = "class_g = 'warpd'"; corner-radius = 0; },
+          # rules 使用時は全画面の角丸が自動で外れないので明示する
+          { match = "fullscreen"; corner-radius = 0; },
+          # qtile のタイトルバー（dotfiles: qtile/titlebars.py）とその下のクライアントを
+          # 1枚のウィンドウに見せる: タイトルバーは上の角だけ、クライアントは下の角だけ丸め、
+          # タイトルバーの影がクライアントに落ちないようにする
+          { match = "class_g = 'qtile-titlebar'";
+            shader = { path = "${./picom-titlebar-corners.glsl}"; defines = { ROUND_TOP = "1"; }; }; },
+          { match = "_QTILE_TITLEBAR = 1"; clip-shadow-above = true;
+            shader = { path = "${./picom-titlebar-corners.glsl}"; defines = { ROUND_BOTTOM = "1"; }; }; }
+        );
+      ''}";
 
     # Home Manager: カーソルと GTK 設定（dpi 連動）
     home-manager.users.applepie = {
