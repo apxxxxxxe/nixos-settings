@@ -155,7 +155,7 @@ in {
     # 設定は window rules（libconfig のリスト "( ... )"）で書く。NixOS モジュールの
     # settings はリストを配列 "[ ... ]" にしか出力できず rules を書けないので、
     # 設定ファイルを直接作って ExecStart を差し替える（サービス定義はモジュールのまま）。
-    services.picom.enable = true;
+    services.picom.enable = false;
     systemd.user.services.picom.serviceConfig.ExecStart = mkForce
       "${getExe config.services.picom.package} --config ${pkgs.writeText "picom.conf" ''
         backend = "glx";
