@@ -87,6 +87,24 @@
     videos = "${config.home.homeDirectory}/Videos";
   };
 
+  # ログイン時の自動起動 (XDG autostart)。WM セッションでは wm.nix の
+  # runXdgAutostartIfNone が ~/.config/autostart を処理する。
+  # Discord 本体の「スタートアップ時に起動」はオフにしておく: Discord は自前の
+  # ~/.config/autostart/discord.desktop を作成/削除し、Exec に store 内の実体パスを
+  # 直書きするため、ファイル名を分けて衝突を避ける。
+  xdg.autostart = {
+    enable = true;
+    entries = [
+      "${pkgs.writeTextDir "share/applications/discord-autostart.desktop" ''
+        [Desktop Entry]
+        Type=Application
+        Name=Discord
+        Exec=${pkgs.lib.getExe' pkgs.discord "discord"} --start-minimized
+        Icon=discord
+      ''}/share/applications/discord-autostart.desktop"
+    ];
+  };
+
   # カーソル/GTK 設定:
   # - WM 環境: modules/desktop/wm.nix で dpi に連動して管理
   # - KDE/GNOME: 各 DE の設定に任せる（パッケージは configuration.nix で提供）

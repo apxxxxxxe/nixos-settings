@@ -39,6 +39,9 @@ in {
   config = mkIf cfg.enable {
     services.xserver = {
       enable = true;
+      # DE を使わない WM セッションでも ~/.config/autostart/*.desktop を起動する
+      # (systemd の xdg-autostart-generator 経由)
+      desktopManager.runXdgAutostartIfNone = true;
       windowManager = {
         i3.enable = true;
         awesome.enable = true;
