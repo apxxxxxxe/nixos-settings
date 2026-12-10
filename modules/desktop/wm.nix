@@ -189,7 +189,11 @@ in {
           { match = "_QTILE_TITLEBAR = 1"; clip-shadow-above = true; },
           # 装飾なしのフローティングウィンドウ（例: Wine で動かす SSP のゴースト）は
           # qtile が枠を外して _QTILE_FRAMELESS = 1 を立てる（dotfiles: qtile/titlebars.py）ので影も消す
-          { match = "_QTILE_FRAMELESS = 1"; shadow = false; }
+          { match = "_QTILE_FRAMELESS = 1"; shadow = false; },
+          # Wine はウィンドウマネージャー管理外 (~/.wine の X11 Driver Managed=N) なので
+          # qtile の目印が付かない。SSP（伺か）のゴースト・バルーンは形を切り抜いた
+          # ウィンドウなので影を消す
+          { match = "class_g = 'ssp.exe'"; shadow = false; }
         );
       ''}";
 
