@@ -24,6 +24,7 @@ in
         ./modules/skk
         ./modules/claunch
         ./modules/file-manager.nix
+        ./modules/wine.nix
         ./pkgs/xrdp.nix
       ]
       # マシン固有の設定 (git 管理外)。なければ読み込まない
@@ -48,6 +49,9 @@ in
 
     # GUI のファイルマネージャ (Thunar)
     services.fileManager.enable = true;
+
+    # Wine（伺か / SSP 用）。~/.wine のウィンドウを WM の管理外 (Managed=N) にする
+    programs.wineSetup.enable = true;
 
     # Desktop environment: "wm", "gnome", "kde"
     services.desktop.type = "wm";
@@ -373,9 +377,7 @@ in
 
 				remmina
 
-        # ukagaka
-        wine
-				winetricks
+        # ukagaka: wine / winetricks は modules/wine.nix (programs.wineSetup) で入れる
         # playonlinux
       ];
     };
