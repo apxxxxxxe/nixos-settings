@@ -4,7 +4,7 @@
 #   ウィンドウマネージャーの管理外 (override-redirect) にし、表示・最小化を Wine 自身に任せる。
 #   qtile に管理させると、SSP のアイコン化・復帰のたびに Wine と qtile の最小化状態の
 #   同期が競合し、すぐ解除されたりレイアウトが崩れたりする。管理外のウィンドウに
-#   フォーカスを奪われたときのフォーカスの戻しは dotfiles の qtile/foreign_focus.py で行う
+#   フォーカスを奪われたときのフォーカスの戻しは dotfiles の qtile/foreign_focus.py で行う (i3 で同じ対処が要るかは未確認)
 #
 # レジストリは Wine 環境の中のファイルなので、Home Manager のアクティベーション
 # (nixos-rebuild switch のたび) で値を確かめ、違っていれば wine reg add で直す。

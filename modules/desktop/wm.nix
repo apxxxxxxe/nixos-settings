@@ -43,7 +43,13 @@ in {
       # (systemd の xdg-autostart-generator 経由)
       desktopManager.runXdgAutostartIfNone = true;
       windowManager = {
-        i3.enable = true;
+        i3 = {
+          enable = true;
+          # 設定は dotfiles の i3/config (qtile から移植)。
+          # i3blocks: バーのステータス / snixembed: SNI のトレイアイコンを i3bar (XEmbed) に出す /
+          # wmname: Java アプリ対策 / jq: スクリプトで i3-msg の JSON を読む
+          extraPackages = with pkgs; [ dmenu i3status i3lock i3blocks snixembed wmname jq ];
+        };
         awesome.enable = true;
         qtile = {
           enable = true;
@@ -186,12 +192,13 @@ in {
           { match = "window_type = 'dock'"; opacity = 0.85; shadow = false; },
           { match = "name = 'Notification' || class_g = 'Conky' || window_type = 'desktop'"; shadow = false; },
           # qtile のタイトルバー（dotfiles: qtile/titlebars.py）の影がその下のクライアントに落ちないようにする
+          # (_QTILE_* の 2 つは qtile のときだけ使われる。i3 はタイトルバーを枠の一部として描く)
           { match = "_QTILE_TITLEBAR = 1"; clip-shadow-above = true; },
           # 装飾なしのフローティングウィンドウ（例: Wine で動かす SSP のゴースト）は
           # qtile が枠を外して _QTILE_FRAMELESS = 1 を立てる（dotfiles: qtile/titlebars.py）ので影も消す
           { match = "_QTILE_FRAMELESS = 1"; shadow = false; },
           # Wine はウィンドウマネージャー管理外 (~/.wine の X11 Driver Managed=N) なので
-          # qtile の目印が付かない。SSP（伺か）のゴースト・バルーンは形を切り抜いた
+          # WM の目印が付かない。SSP（伺か）のゴースト・バルーンは形を切り抜いた
           # ウィンドウなので影を消す
           { match = "class_g = 'ssp.exe'"; shadow = false; }
         );
@@ -199,6 +206,17 @@ in {
 
     # Home Manager: カーソルと GTK 設定（dpi 連動）
     home-manager.users.applepie = {
+      # picom パッケージ同梱の /etc/xdg/autostart/picom.desktop を無効化する。
+      # runXdgAutostartIfNone で WM セッションでも XDG autostart が走るため、これが
+      # 上の systemd サービスより先に素の `picom` (~/.config/picom.conf) を起動し、
+      # サービス側が "Another composite manager is already running" で再起動を繰り返していた
+      xdg.configFile."autostart/picom.desktop".text = ''
+        [Desktop Entry]
+        Type=Application
+        Name=picom
+        Hidden=true
+      '';
+
       home.pointerCursor = {
         enable = true;
         name = "BreezeX-Light";

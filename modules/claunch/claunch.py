@@ -28,7 +28,7 @@ SOCK = RUNTIME / "claunch.sock"
 CHORD_SOCK = "/run/mouse-chord/socket"
 CONF = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "claunch"
 ITEMS = CONF / "items.json"
-HERDR = Path.home() / ".config/qtile/herdr_settings.sh"  # 端末で動くアプリはここで開く
+HERDR = Path.home() / ".local/bin/herdr-run"  # 端末で動くアプリはここで開く
 
 COLS, ROWS, CELL, ICON = 5, 4, 48, 32
 HOVER_MS = 250  # サブメニューが開くまで (CLaunch の AutoMenuDelay)

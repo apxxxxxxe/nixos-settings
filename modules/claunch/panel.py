@@ -27,7 +27,7 @@ def out(*argv, timeout=4):
 
 
 def herdr(cmd):
-    return [str(Path.home() / ".config/qtile/herdr_settings.sh"), cmd]
+    return [str(Path.home() / ".local/bin/herdr-run"), cmd]
 
 
 ALL_SETTINGS = [
