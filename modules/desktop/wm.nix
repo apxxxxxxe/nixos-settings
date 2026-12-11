@@ -72,6 +72,15 @@ in {
         Xft.rgba: rgb
         Xcursor.size: ${toString cursorSize}
         EOF
+
+        # runXdgAutostartIfNone は "none" デスクトップマネージャー (none+i3 / none+awesome) の
+        # start でしか XDG autostart のターゲットを起動しない。qtile は sessionPackages の
+        # 独立したセッション ("qtile") なのでそこを通らず、autostart が走らない。ここで起動する
+        case "$DESKTOP_SESSION" in
+          qtile)
+            /run/current-system/systemd/bin/systemctl --user start xdg-autostart-if-no-desktop-manager.target || true
+            ;;
+        esac
       '';
 
       # Configure keymap in X11

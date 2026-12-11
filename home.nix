@@ -89,19 +89,50 @@
 
   # ログイン時の自動起動 (XDG autostart)。WM セッションでは wm.nix の
   # runXdgAutostartIfNone が ~/.config/autostart を処理する。
+  # (以前の dotfiles の autorun.sh の代わり。fcitx5 / blueman / nm-applet /
+  # remmina は各パッケージの autostart ファイルで起動する)
   # Discord 本体の「スタートアップ時に起動」はオフにしておく: Discord は自前の
   # ~/.config/autostart/discord.desktop を作成/削除し、Exec に store 内の実体パスを
   # 直書きするため、ファイル名を分けて衝突を避ける。
-  xdg.autostart = {
+  #
+  # XDG autostart は WM より先に走る。Discord (Electron) は起動時にトレイ
+  # (StatusNotifierWatcher: qtile の StatusNotifier / i3 の snixembed) が無いと
+  # トレイアイコンを登録せず、--start-minimized だとウィンドウも出ないため
+  # 起動していないように見える。トレイに常駐するアプリは、トレイが現れるまで
+  # (最大 30 秒) 待ってから起動する。
+  xdg.autostart = let
+    # name: .desktop のファイル名と表示名 / command: 起動するコマンド
+    trayAutostart = { name, displayName, command, icon }: let
+      script = pkgs.writeShellScript "${name}-autostart" ''
+        for _ in $(seq 60); do
+          ${pkgs.systemd}/bin/busctl --user status org.kde.StatusNotifierWatcher >/dev/null 2>&1 && break
+          sleep 0.5
+        done
+        exec ${command}
+      '';
+    in "${pkgs.writeTextDir "share/applications/${name}-autostart.desktop" ''
+      [Desktop Entry]
+      Type=Application
+      Name=${displayName}
+      Exec=${script}
+      Icon=${icon}
+    ''}/share/applications/${name}-autostart.desktop";
+  in {
     enable = true;
     entries = [
-      "${pkgs.writeTextDir "share/applications/discord-autostart.desktop" ''
-        [Desktop Entry]
-        Type=Application
-        Name=Discord
-        Exec=${pkgs.lib.getExe' pkgs.discord "discord"} --start-minimized
-        Icon=discord
-      ''}/share/applications/discord-autostart.desktop"
+      (trayAutostart {
+        name = "discord";
+        displayName = "Discord";
+        command = "${pkgs.lib.getExe' pkgs.discord "discord"} --start-minimized";
+        icon = "discord";
+      })
+      # steam は programs.steam (configuration.nix) のラッパーを使う
+      (trayAutostart {
+        name = "steam";
+        displayName = "Steam";
+        command = "/run/current-system/sw/bin/steam -silent";
+        icon = "steam";
+      })
     ];
   };
 
