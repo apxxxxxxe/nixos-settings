@@ -9,6 +9,7 @@ let
 in {
   imports = [
     ./wm.nix
+    ./niri.nix
   ];
 
   options.services.desktop = {

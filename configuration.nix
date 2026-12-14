@@ -59,6 +59,8 @@ in
     # DPI (services.desktopWM.dpi) は環境ごとに適した値が違うので local.nix で指定する (未指定なら 96)
     services.desktopWM = {
       defaultWM = "qtile";
+      # niri (Wayland) をログイン画面のセッション一覧に追加する (modules/desktop/niri.nix)
+      niri.enable = true;
     };
 
     # Bootloader: 新規インストール時は初期値を元ファイルからコピーすること

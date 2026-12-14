@@ -1,0 +1,118 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index fa7164e..18d650a 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -73,7 +73,7 @@ fastrand = "2.4.1"
+ futures-util = { version = "0.3.32", default-features = false, features = ["std", "io"] }
+ git-version = "0.3.9"
+ glam = "0.32.1"
+-input = { version = "0.10.0", features = ["libinput_1_21"] }
++input = { version = "0.10.0", features = ["libinput_1_23"] }
+ keyframe = { version = "1.1.1", default-features = false }
+ libc = "0.2.185"
+ libdisplay-info = "0.3.0"
+diff --git a/niri-config/src/input.rs b/niri-config/src/input.rs
+index dceb5c6..d814e06 100644
+--- a/niri-config/src/input.rs
++++ b/niri-config/src/input.rs
+@@ -23,6 +23,7 @@ pub struct Input {
+     pub workspace_auto_back_and_forth: bool,
+     pub mod_key: Option<ModKey>,
+     pub mod_key_nested: Option<ModKey>,
++    pub devices: Vec<InputDevice>,
+ }
+ 
+ #[derive(knuffel::Decode, Debug, Default, PartialEq)]
+@@ -53,6 +54,32 @@ pub struct InputPart {
+     pub mod_key: Option<ModKey>,
+     #[knuffel(child, unwrap(argument, str))]
+     pub mod_key_nested: Option<ModKey>,
++    #[knuffel(children(name = "device"))]
++    pub devices: Vec<InputDevice>,
++}
++
++/// Per-device pointer acceleration, matched by the libinput device name. Applied after the
++/// mouse/trackball/... section; when several match, the last one wins.
++#[derive(knuffel::Decode, Debug, Clone, PartialEq)]
++pub struct InputDevice {
++    #[knuffel(argument)]
++    pub name: String,
++    #[knuffel(child, unwrap(argument))]
++    pub accel_speed: Option<FloatOrInt<-1, 1>>,
++    #[knuffel(child, unwrap(argument, str))]
++    pub accel_profile: Option<AccelProfile>,
++    #[knuffel(child)]
++    pub accel_custom: Option<AccelCustom>,
++}
++
++/// libinput custom acceleration profile for motion: points spaced `step` apart
++/// (device units per ms -> pointer speed).
++#[derive(knuffel::Decode, Debug, Clone, PartialEq)]
++pub struct AccelCustom {
++    #[knuffel(property)]
++    pub step: FloatOrInt<0, 1000000>,
++    #[knuffel(arguments)]
++    pub points: Vec<FloatOrInt<0, 1000000>>,
+ }
+ 
+ impl MergeWith<InputPart> for Input {
+@@ -81,6 +108,8 @@ impl MergeWith<InputPart> for Input {
+             mod_key,
+             mod_key_nested,
+         );
++
++        self.devices.extend(part.devices.iter().cloned());
+     }
+ }
+ 
+diff --git a/src/input/mod.rs b/src/input/mod.rs
+index f1ad493..11ba14c 100644
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -4959,6 +4959,34 @@ pub fn apply_libinput_settings(config: &niri_config::Input, device: &mut input::
+                 .unwrap_or(IDENTITY_MATRIX),
+         );
+     }
++
++    // Per-device acceleration (input { device "name" { ... } }).
++    if device.config_accel_is_available() {
++        let name = device.name().into_owned();
++        if let Some(d) = config.devices.iter().rev().find(|d| d.name == name) {
++            if let Some(profile) = d.accel_profile {
++                let _ = device.config_accel_set_profile(profile.into());
++            }
++            if let Some(speed) = d.accel_speed {
++                let _ = device.config_accel_set_speed(speed.0);
++            }
++            if let Some(custom) = &d.accel_custom {
++                let points: Vec<f64> = custom.points.iter().map(|p| p.0).collect();
++                match input::AccelConfig::new(input::AccelProfile::Custom) {
++                    Some(accel) => {
++                        if let Err(err) =
++                            accel.set_points(input::AccelType::Motion, custom.step.0, &points)
++                        {
++                            warn!("{name}: invalid accel-custom: {err:?}");
++                        } else if let Err(err) = device.config_accel_apply(accel) {
++                            warn!("{name}: error applying accel-custom: {err:?}");
++                        }
++                    }
++                    None => warn!("{name}: error creating custom accel config"),
++                }
++            }
++        }
++    }
+ }
+ 
+ pub fn mods_with_binds(mod_key: ModKey, binds: &Binds, triggers: &[Trigger]) -> HashSet<Modifiers> {
+diff --git a/src/niri.rs b/src/niri.rs
+index ec40e01..3046d88 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -1507,6 +1507,7 @@ impl State {
+             || config.input.trackpoint != old_config.input.trackpoint
+             || config.input.tablet != old_config.input.tablet
+             || config.input.touch != old_config.input.touch
++            || config.input.devices != old_config.input.devices
+         {
+             libinput_config_changed = true;
+         }

@@ -115,6 +115,9 @@ let
   # マウスの速度・加速を xinput (libinput) で変更する。
   # 設定は ~/.config/mouse-speed/settings.tsv にデバイス名ごとに保存し、
   # ログイン時に `mouse-speed --restore` (sessionCommands) で再適用する。
+  # niri (Wayland) では xinput が使えないので、保存のたびに同じ内容を ~/.config/niri/mouse-speed.kdl
+  # (パッチを当てた niri の `input { device "名前" { ... } }`, desktop/niri.nix) にも書き出す。
+  # config.kdl に `include optional=true "mouse-speed.kdl"` を書いておけば niri が自動で読み直す。
   #
   # windows プロファイル: Windows の「ポインターの精度を高める」(EPP) を libinput の
   # custom 加速プロファイルで再現する。Windows 7 以降の EPP の計算 (MarkC / esreality の解析):
@@ -129,12 +132,27 @@ let
   #       https://donewmouseaccel.blogspot.com/2010/02/windows-mouse-pointer-acceleration_28.html
   mouse-speed = pkgs.writeShellApplication {
     name = "mouse-speed";
-    runtimeInputs = with pkgs; [ fzf xinput coreutils gnugrep gnused gawk ];
+    runtimeInputs = with pkgs; [ fzf xinput coreutils gnugrep gnused gawk systemd ];
     text = ''
       conf="''${XDG_CONFIG_HOME:-$HOME/.config}/mouse-speed/settings.tsv"
+      niri_kdl="''${XDG_CONFIG_HOME:-$HOME/.config}/niri/mouse-speed.kdl"
+      niri=; [ -n "''${NIRI_SOCKET:-}" ] && niri=1
+
+      # 保存済みの設定: name -> value profile hz
+      saved() { [ -f "$conf" ] || return 0; awk -F'\t' -v n="$1" -v f="$2" '$1 == n { v = $f } END { print v }' "$conf"; }
 
       # libinput の加速設定を持つポインタデバイス: id <TAB> name
       devices() {
+        if [ -n "$niri" ]; then
+          # Wayland では xinput に実デバイスが見えないので udev から (タッチパッドは除く)。id = name
+          for e in /sys/class/input/event*; do
+            props=$(udevadm info -q property "$e" 2>/dev/null) || continue
+            grep -qE '^ID_INPUT_(MOUSE|POINTINGSTICK|TRACKBALL)=1' <<< "$props" || continue
+            grep -q '^ID_INPUT_TOUCHPAD=1' <<< "$props" && continue
+            cat "$e/device/name"
+          done | sort -u | awk '{ print $0 "\t" $0 }'
+          return
+        fi
         xinput list --short | { grep 'slave  pointer' || true; } | while IFS= read -r line; do
           id=$(sed -n 's/.*id=\([0-9]*\).*/\1/p' <<< "$line")
           name=$(xinput list --name-only "$id")
@@ -145,6 +163,15 @@ let
       }
 
       prop() { xinput list-props "$1" | grep "$2 (" | sed 's/.*:\s*//'; }
+      # 現在のプロファイル名と速度 (niri では保存済みの値)
+      cur_profile() {
+        if [ -n "$niri" ]; then p=$(saved "$1" 3); echo "''${p:-adaptive}"
+        else profile_name "$(prop "$1" 'libinput Accel Profile Enabled')"; fi
+      }
+      cur_speed() {
+        if [ -n "$niri" ]; then v=$(saved "$1" 2); echo "''${v:-0}"
+        else prop "$1" 'libinput Accel Speed'; fi
+      }
       profile_name() {
         case "$(tr -d ' ' <<< "$1")" in
           0,1,0) echo flat ;;
@@ -167,7 +194,7 @@ let
           n = 64                                  # libinput の点数の上限
           # 最後の 2 点が最終区間に入るようにし、その先は libinput の外挿で Windows と一致させる
           step = X[4] * 3.5 * hz / 1000 / (n - 4)
-          print step
+          printf "%.8f\n", step
           for (i = 0; i < n; i++) {
             x = i * step * 1000 / hz / 3.5
             for (k = 1; k < 4 && x > X[k + 1]; k++) ;
@@ -178,6 +205,7 @@ let
       }
 
       apply() { # id value profile [hz]
+        [ -n "$niri" ] && return 0 # niri は save → write_niri_kdl で反映
         case "$3" in
           windows)
             pts=$(windows_points "$2" "''${4:-125}")
@@ -203,17 +231,51 @@ let
         awk -F'\t' -v n="$1" '$1 != n' "$conf" > "$conf.tmp"
         printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "''${4:-}" >> "$conf.tmp"
         mv "$conf.tmp" "$conf"
+        write_niri_kdl
+      }
+
+      # settings.tsv から niri の設定 (include される) を作る
+      write_niri_kdl() {
+        [ -f "$conf" ] || return 0
+        mkdir -p "$(dirname "$niri_kdl")"
+        {
+          echo '// mouse-speed が ~/.config/mouse-speed/settings.tsv から生成。直接編集しない'
+          echo 'input {'
+          while IFS=$'\t' read -r name value profile hz; do
+            [ -n "$name" ] || continue
+            esc=''${name//\\/\\\\}
+            esc=''${esc//\"/\\\"}
+            printf '    device "%s" {\n' "$esc"
+            case "$profile" in
+              windows)
+                pts=$(windows_points "$value" "''${hz:-125}")
+                printf '        accel-custom step=%s %s\n' "$(sed -n 1p <<< "$pts")" "$(sed -n 2p <<< "$pts")"
+                ;;
+              *)
+                printf '        accel-profile "%s"\n        accel-speed %s\n' "$profile" "$value"
+                ;;
+            esac
+            echo '    }'
+          done < "$conf"
+          echo '}'
+        } > "$niri_kdl.tmp"
+        mv "$niri_kdl.tmp" "$niri_kdl"
       }
 
       case "''${1:-}" in
         --restore)
           [ -f "$conf" ] || exit 0
+          [ -n "$niri" ] && { write_niri_kdl; exit 0; }
           devs=$(devices)
           while IFS=$'\t' read -r name value profile hz; do
             awk -F'\t' -v n="$name" '$2 == n { print $1 }' <<< "$devs" | while read -r id; do
               apply "$id" "$value" "$profile" "$hz" || true
             done
           done < "$conf"
+          exit 0
+          ;;
+        --niri-kdl)
+          write_niri_kdl
           exit 0
           ;;
         --windows-points)
@@ -223,9 +285,7 @@ let
       esac
 
       list=$(devices | while IFS=$'\t' read -r id name; do
-        printf '%s\t%s\t(%s / 速度 %s)\n' "$id" "$name" \
-          "$(profile_name "$(prop "$id" 'libinput Accel Profile Enabled')")" \
-          "$(prop "$id" 'libinput Accel Speed')"
+        printf '%s\t%s\t(%s / 速度 %s)\n' "$id" "$name" "$(cur_profile "$id")" "$(cur_speed "$id")"
       done)
       [ -n "$list" ] || { echo "libinput のポインタデバイスが見つかりません" >&2; exit 1; }
 
@@ -238,7 +298,7 @@ let
         $'adaptive\t加速あり (libinput 標準)' \
         $'flat\t加速なし (移動量に比例)' \
         | fzf --delimiter='\t' --with-nth=1,2 --prompt='加速プロファイル> ' \
-          --header="現在: $(profile_name "$(prop "$id" 'libinput Accel Profile Enabled')")" \
+          --header="現在: $(cur_profile "$id")" \
         | cut -f1) || exit 0
 
       hz=
@@ -250,7 +310,7 @@ let
           | fzf --prompt='マウスのポーリングレート (Hz)> ' \
             --header='Windows と Linux で同じ値になっている前提 (Logitech Bolt/Unifying は通常 125)') || exit 0
       else
-        cur=$(prop "$id" 'libinput Accel Speed')
+        cur=$(cur_speed "$id")
         value=$(awk 'BEGIN { for (i = 10; i >= -10; i--) printf "%.1f\n", i / 10 }' \
           | fzf --prompt="速度 (-1.0 遅い 〜 1.0 速い, 現在 $cur)> " \
             --header='一覧にない値は入力して Enter' --print-query --bind 'enter:accept-or-print-query' \
