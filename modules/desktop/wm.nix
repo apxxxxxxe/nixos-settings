@@ -73,6 +73,12 @@ in {
         Xcursor.size: ${toString cursorSize}
         EOF
 
+        # XDG autostart のアプリは systemd のユーザーサービスとして起動するので、/etc/profile の
+        # 環境変数を受け継がない。IM モジュールの変数を渡さないと Discord などで fcitx5 が使えない
+        for v in XMODIFIERS GTK_IM_MODULE QT_IM_MODULE SDL_IM_MODULE GLFW_IM_MODULE; do
+          [ -n "''${!v-}" ] && /run/current-system/systemd/bin/systemctl --user import-environment "$v"
+        done
+
         # runXdgAutostartIfNone は "none" デスクトップマネージャー (none+i3 / none+awesome) の
         # start でしか XDG autostart のターゲットを起動しない。qtile は sessionPackages の
         # 独立したセッション ("qtile") なのでそこを通らず、autostart が走らない。ここで起動する
