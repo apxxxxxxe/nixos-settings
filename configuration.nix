@@ -50,7 +50,7 @@ in
     # GUI のファイルマネージャ (Thunar)
     services.fileManager.enable = true;
 
-    # Wine（伺か / SSP 用）。~/.wine のウィンドウを WM の管理外 (Managed=N) にする
+    # Wine（伺か / SSP 用）。~/.wine を仮想デスクトップ (1 枚のウィンドウ「SSP - Wine デスクトップ」) の中で動かす
     programs.wineSetup.enable = true;
 
     # Desktop environment: "wm", "gnome", "kde"

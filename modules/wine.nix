@@ -4,16 +4,32 @@
 #   ウィンドウマネージャーの管理外 (override-redirect) にし、表示・最小化を Wine 自身に任せる。
 #   qtile に管理させると、SSP のアイコン化・復帰のたびに Wine と qtile の最小化状態の
 #   同期が競合し、すぐ解除されたりレイアウトが崩れたりする。管理外のウィンドウに
-#   フォーカスを奪われたときのフォーカスの戻しは dotfiles の qtile/foreign_focus.py で行う (i3 で同じ対処が要るかは未確認)
+#   フォーカスを奪われたときのフォーカスの戻しは dotfiles の qtile/foreign_focus.py で行う (i3 で同じ対処が要るかは未確認)。
+#   virtualDesktop が有効なあいだは、ウィンドウはすべて仮想デスクトップの中なのでこの設定は効かない
+# - virtualDesktop: ~/.wine 全体を Wine の仮想デスクトップ (1 枚の X ウィンドウ、タイトル
+#   "<name> - Wine デスクトップ") の中で動かす。SSP はゴーストごとにウィンドウを作るが、
+#   niri では xwayland-satellite が管理外のウィンドウを扱いきれず (一部がタイトルバー付きの
+#   floating ウィンドウになるなど)、タイル型の WM では 1 枚にまとめたほうが楽。
+#   仮想デスクトップの中では重なり順・フォーカス・タスクバー (EnableShell。SSP をアイコン化した
+#   ときのトレイ) を Wine が受け持ち、クリップボードと XIM は外の X のまま使える。
+#   解像度は固定で、ウィンドウの大きさには追従しない (Wine は仮想デスクトップの解像度を
+#   決まった標準解像度の一覧と初期値からしか選べない)。niri の window-rule (dotfiles の config.kdl) で
+#   列幅をデスクトップの幅に固定し、高さはメインのモニターのタイルの高さに合わせて size に入れておく。
+#   Xephyr (入れ子の X サーバー) の中で動かす方式も試したが、中に WM が無いので重なり順が崩れて
+#   トレイの窓が隠れ、クリップボードや IME の中継も要って複雑なのでやめた。
+#   SSP の燭台などの半透明アニメーションのちらつきは、niri で直接動かしても picom で合成しても
+#   出るので、Wine と SSP の組み合わせの問題で、方式とは関係ない
 #
 # レジストリは Wine 環境の中のファイルなので、Home Manager のアクティベーション
 # (nixos-rebuild switch のたび) で値を確かめ、違っていれば wine reg add で直す。
-# Wine 環境がまだ無いときは何もしない（作ったあとの次の switch で設定される）
+# Wine 環境がまだ無いときは何もしない（作ったあとの次の switch で設定される）。
+# オプションを false にしても値は消さない（戻すときは wine reg delete で消す）
 { config, lib, pkgs, ... }:
 
 let
-  inherit (lib) mkEnableOption mkOption mkIf types;
+  inherit (lib) mkEnableOption mkOption mkIf types optionalString;
   cfg = config.programs.wineSetup;
+  vd = cfg.virtualDesktop;
 in
 {
   options.programs.wineSetup = {
@@ -29,9 +45,54 @@ in
       type = types.bool;
       default = true;
       description = ''
-        ~/.wine の HKCU\Software\Wine\X11 Driver に Managed=N を設定する。
-        false にしても値は消さない（戻すときは wine reg delete で消す）
+        ~/.wine の HKCU\Software\Wine\X11 Driver に Managed=N を設定する
       '';
+    };
+
+    virtualDesktop = {
+      enable = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          ~/.wine 全体を Wine の仮想デスクトップの中で動かす
+          (HKCU\Software\Wine\Explorer の Desktop と Explorer\Desktops)
+        '';
+      };
+
+      name = mkOption {
+        type = types.strMatching "[A-Za-z0-9_-]+";
+        default = "SSP";
+        description = ''
+          仮想デスクトップの名前。ウィンドウのタイトルは "<name> - Wine デスクトップ" になる
+        '';
+      };
+
+      size = mkOption {
+        type = types.strMatching "[0-9]+x[0-9]+";
+        default = "1256x1347";
+        description = ''
+          仮想デスクトップの解像度 (固定)。WM が与えるウィンドウの中身の大きさに合わせる。
+          既定値は 2560x1440 のモニターで niri の半分幅の列 (1256x1372、うち上の 25px は
+          タイトルバー) に合わせたもの
+        '';
+      };
+
+      background = mkOption {
+        type = types.strMatching "[0-9]+ [0-9]+ [0-9]+";
+        default = "48 48 48";
+        description = ''
+          仮想デスクトップの背景色 ("R G B"。HKCU\Control Panel\Colors の Background)。
+          ゴーストの透過部分の下に見える。次に仮想デスクトップを開いたときから効く
+        '';
+      };
+
+      enableShell = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          仮想デスクトップの下端にタスクバーを出す (SSP をアイコン化したときのトレイアイコンもここに出る)
+        '';
+      };
     };
   };
 
@@ -39,26 +100,45 @@ in
     environment.systemPackages = [ pkgs.wine pkgs.winetricks ];
 
     home-manager.users.${cfg.user} = { lib, ... }: {
-      home.activation.wineUnmanagedWindows = mkIf cfg.unmanagedWindows
-        (lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-          wine_reg="$HOME/.wine/user.reg"
-          if [ -f "$wine_reg" ]; then
-            # [Software\\Wine\\X11 Driver] セクションに "Managed"="N" があるか
-            if ! ${pkgs.gawk}/bin/awk '
-                index($0, "[Software\\\\Wine\\\\X11 Driver]") == 1 { in_section = 1; next }
-                /^\[/ { in_section = 0 }
-                in_section && $0 == "\"Managed\"=\"N\"" { found = 1 }
-                END { exit !found }
-              ' "$wine_reg"; then
-              verboseEcho "Setting Wine X11 Driver Managed=N in $HOME/.wine"
-              # 起動中の wineserver があればそこに書く。wineserver -w は SSP などが
-              # 動いていると終了を待ち続けるので使わない
-              run env WINEPREFIX="$HOME/.wine" WINEDEBUG=-all \
-                ${pkgs.wine}/bin/wine reg add 'HKCU\Software\Wine\X11 Driver' \
-                /v Managed /t REG_SZ /d N /f >/dev/null
-            fi
-          fi
-        '');
+      home.activation.wineRegistry = lib.hm.dag.entryAfter [ "writeBoundary" ] (''
+        wine_reg="$HOME/.wine/user.reg"
+        # user.reg の [セクション] に行があるか ($1: セクション名, $2: 行)。セクション名の \ は \\ で書く
+        wine_reg_has() {
+          SECTION="[$1]" LINE="$2" ${pkgs.gawk}/bin/awk '
+              index($0, ENVIRON["SECTION"]) == 1 { in_section = 1; next }
+              /^\[/ { in_section = 0 }
+              in_section && $0 == ENVIRON["LINE"] { found = 1 }
+              END { exit !found }
+            ' "$wine_reg"
+        }
+        # $1: キー, $2: 名前, $3: 値, $4: 型 (省略時 REG_SZ)。
+        # 起動中の wineserver があればそこに書く。wineserver -w は SSP などが
+        # 動いていると終了を待ち続けるので使わない
+        wine_reg_add() {
+          verboseEcho "Setting Wine registry $1\\$2=$3 in $HOME/.wine"
+          run env WINEPREFIX="$HOME/.wine" WINEDEBUG=-all \
+            ${pkgs.wine}/bin/wine reg add "$1" /v "$2" /t "''${4:-REG_SZ}" /d "$3" /f >/dev/null
+        }
+        if [ -f "$wine_reg" ]; then
+      '' + optionalString cfg.unmanagedWindows ''
+          wine_reg_has 'Software\\Wine\\X11 Driver' '"Managed"="N"' \
+            || wine_reg_add 'HKCU\Software\Wine\X11 Driver' Managed N
+      '' + optionalString vd.enable ''
+          wine_reg_has 'Software\\Wine\\Explorer' '"Desktop"="${vd.name}"' \
+            || wine_reg_add 'HKCU\Software\Wine\Explorer' Desktop ${vd.name}
+          wine_reg_has 'Software\\Wine\\Explorer\\Desktops' '"${vd.name}"="${vd.size}"' \
+            || wine_reg_add 'HKCU\Software\Wine\Explorer\Desktops' ${vd.name} ${vd.size}
+          # Wine (win32u) は仮想デスクトップの初期解像度を名前によらず Desktops の Default から読み、
+          # 標準解像度の一覧に無い大きさはそこに無いと選べないので、同じ値を入れておく
+          wine_reg_has 'Software\\Wine\\Explorer\\Desktops' '"Default"="${vd.size}"' \
+            || wine_reg_add 'HKCU\Software\Wine\Explorer\Desktops' Default ${vd.size}
+          wine_reg_has 'Software\\Wine\\Explorer\\Desktops\\${vd.name}' '"EnableShell"=dword:0000000${if vd.enableShell then "1" else "0"}' \
+            || wine_reg_add 'HKCU\Software\Wine\Explorer\Desktops\${vd.name}' EnableShell ${if vd.enableShell then "1" else "0"} REG_DWORD
+          wine_reg_has 'Control Panel\\Colors' '"Background"="${vd.background}"' \
+            || wine_reg_add 'HKCU\Control Panel\Colors' Background '${vd.background}'
+      '' + ''
+        fi
+      '');
     };
   };
 }
