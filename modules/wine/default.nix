@@ -18,7 +18,16 @@
 #   Xephyr (入れ子の X サーバー) の中で動かす方式も試したが、中に WM が無いので重なり順が崩れて
 #   トレイの窓が隠れ、クリップボードや IME の中継も要って複雑なのでやめた。
 #   SSP の燭台などの半透明アニメーションのちらつきは、niri で直接動かしても picom で合成しても
-#   出るので、Wine と SSP の組み合わせの問題で、方式とは関係ない
+#   出るので、方式とは関係ない (下の shmSync で直す)
+# - shmSync: winex11 は MIT-SHM のイメージのメモリをそのままウィンドウの描画先 (DIB) に使い、
+#   XShmPutImage のあと X サーバーが読み終えるのを待たない。毎フレーム UpdateLayeredWindow で
+#   描き直すアプリ (SSP: 黒で塗ってから新しいフレームを合成) は、サーバーが前のフレームを
+#   コピーしている最中に共有メモリを書き換えるので、描きかけ (下半分が黒など) のフレームが
+#   画面に出てちらつく。XShmPutImage のたびに XSync で待つ LD_PRELOAD (shmsync.c) を
+#   wine コマンドのラッパーで入れる。Wine にパッチを当てるとバイナリキャッシュが効かず
+#   毎回ソースからビルドになるので LD_PRELOAD にした。
+#   LD_PRELOAD にはファイル名だけを書き、32bit / 64bit 版の置き場所を LD_LIBRARY_PATH に
+#   並べる (ld.so はアーキテクチャの合わない方を黙って飛ばす)
 #
 # レジストリは Wine 環境の中のファイルなので、Home Manager のアクティベーション
 # (nixos-rebuild switch のたび) で値を確かめ、違っていれば wine reg add で直す。
@@ -30,6 +39,36 @@ let
   inherit (lib) mkEnableOption mkOption mkIf types optionalString;
   cfg = config.programs.wineSetup;
   vd = cfg.virtualDesktop;
+
+  shmSyncLib = stdenv: stdenv.mkDerivation {
+    pname = "wine-shmsync";
+    version = "1";
+    src = ./shmsync.c;
+    dontUnpack = true;
+    buildPhase = ''
+      $CC -shared -fPIC -O2 -Wall -o libwine-shmsync.so $src
+    '';
+    installPhase = ''
+      install -Dm755 libwine-shmsync.so $out/lib/libwine-shmsync.so
+    '';
+  };
+  shmSync64 = shmSyncLib pkgs.stdenv;
+  shmSync32 = shmSyncLib pkgs.pkgsi686Linux.stdenv;
+
+  # wine を LD_PRELOAD 付きで起動するラッパー (wineserver などほかのコマンドはそのまま)
+  wine =
+    if cfg.shmSync then
+      pkgs.symlinkJoin {
+        name = "${pkgs.wine.name}-shmsync";
+        paths = [ pkgs.wine ];
+        nativeBuildInputs = [ pkgs.makeWrapper ];
+        postBuild = ''
+          wrapProgram $out/bin/wine \
+            --prefix LD_LIBRARY_PATH : ${shmSync32}/lib:${shmSync64}/lib \
+            --prefix LD_PRELOAD " " libwine-shmsync.so
+        '';
+      }
+    else pkgs.wine;
 in
 {
   options.programs.wineSetup = {
@@ -46,6 +85,15 @@ in
       default = true;
       description = ''
         ~/.wine の HKCU\Software\Wine\X11 Driver に Managed=N を設定する
+      '';
+    };
+
+    shmSync = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        wine コマンドを、XShmPutImage のたびに X サーバーの読み終わりを待つ
+        LD_PRELOAD (shmsync.c) 付きで起動する (SSP のアニメーションのちらつき対策)
       '';
     };
 
@@ -97,7 +145,7 @@ in
   };
 
   config = mkIf cfg.enable {
-    environment.systemPackages = [ pkgs.wine pkgs.winetricks ];
+    environment.systemPackages = [ wine pkgs.winetricks ];
 
     home-manager.users.${cfg.user} = { lib, ... }: {
       home.activation.wineRegistry = lib.hm.dag.entryAfter [ "writeBoundary" ] (''

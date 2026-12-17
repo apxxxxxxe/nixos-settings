@@ -24,7 +24,7 @@ in
         ./modules/skk
         ./modules/claunch
         ./modules/file-manager.nix
-        ./modules/wine.nix
+        ./modules/wine
         ./pkgs/xrdp.nix
       ]
       # マシン固有の設定 (git 管理外)。なければ読み込まない
@@ -379,7 +379,7 @@ in
 
 				remmina
 
-        # ukagaka: wine / winetricks は modules/wine.nix (programs.wineSetup) で入れる
+        # ukagaka: wine / winetricks は modules/wine (programs.wineSetup) で入れる
         # playonlinux
       ];
     };
