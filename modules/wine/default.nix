@@ -18,14 +18,19 @@
 #   Xephyr (入れ子の X サーバー) の中で動かす方式も試したが、中に WM が無いので重なり順が崩れて
 #   トレイの窓が隠れ、クリップボードや IME の中継も要って複雑なのでやめた。
 #   SSP の燭台などの半透明アニメーションのちらつきは、niri で直接動かしても picom で合成しても
-#   出るので、方式とは関係ない (下の shmSync で直す)
-# - shmSync: winex11 は MIT-SHM のイメージのメモリをそのままウィンドウの描画先 (DIB) に使い、
+#   出るので、方式とは関係ない (下の x11Shim で直す)
+# - x11Shim: winex11 (Wine の X11 ドライバ) の表示の乱れを LD_PRELOAD (x11shim.c) で直す。
+#   (1) ちらつき: winex11 は MIT-SHM のイメージのメモリをそのままウィンドウの描画先 (DIB) に使い、
 #   XShmPutImage のあと X サーバーが読み終えるのを待たない。毎フレーム UpdateLayeredWindow で
 #   描き直すアプリ (SSP: 黒で塗ってから新しいフレームを合成) は、サーバーが前のフレームを
 #   コピーしている最中に共有メモリを書き換えるので、描きかけ (下半分が黒など) のフレームが
-#   画面に出てちらつく。XShmPutImage のたびに XSync で待つ LD_PRELOAD (shmsync.c) を
+#   画面に出てちらつく。XShmPutImage のたびに XSync で待つ LD_PRELOAD (x11shim.c) を
 #   wine コマンドのラッパーで入れる。Wine にパッチを当てるとバイナリキャッシュが効かず
 #   毎回ソースからビルドになるので LD_PRELOAD にした。
+#   (2) ポーズが変わったときの残像: 仮想デスクトップのウィンドウは背景色なしで作られるので、上の
+#   ウィンドウの形 (XShape) が縮んで空いた所に、explorer.exe が Expose を受けて塗り直すまで
+#   前の絵が残る (最大 160ms ほど)。作成時に virtualDesktop.background の色を背景色に設定し、
+#   X サーバーにその場で塗らせる (色は環境変数 WINE_DESKTOP_BACKGROUND で渡す)。
 #   LD_PRELOAD にはファイル名だけを書き、32bit / 64bit 版の置き場所を LD_LIBRARY_PATH に
 #   並べる (ld.so はアーキテクチャの合わない方を黙って飛ばす)
 #
@@ -40,32 +45,32 @@ let
   cfg = config.programs.wineSetup;
   vd = cfg.virtualDesktop;
 
-  shmSyncLib = stdenv: stdenv.mkDerivation {
-    pname = "wine-shmsync";
+  x11ShimLib = stdenv: stdenv.mkDerivation {
+    pname = "wine-x11shim";
     version = "1";
-    src = ./shmsync.c;
+    src = ./x11shim.c;
     dontUnpack = true;
     buildPhase = ''
-      $CC -shared -fPIC -O2 -Wall -o libwine-shmsync.so $src
+      $CC -shared -fPIC -O2 -Wall -o libwine-x11shim.so $src
     '';
     installPhase = ''
-      install -Dm755 libwine-shmsync.so $out/lib/libwine-shmsync.so
+      install -Dm755 libwine-x11shim.so $out/lib/libwine-x11shim.so
     '';
   };
-  shmSync64 = shmSyncLib pkgs.stdenv;
-  shmSync32 = shmSyncLib pkgs.pkgsi686Linux.stdenv;
+  x11Shim64 = x11ShimLib pkgs.stdenv;
+  x11Shim32 = x11ShimLib pkgs.pkgsi686Linux.stdenv;
 
   # wine を LD_PRELOAD 付きで起動するラッパー (wineserver などほかのコマンドはそのまま)
   wine =
-    if cfg.shmSync then
+    if cfg.x11Shim then
       pkgs.symlinkJoin {
-        name = "${pkgs.wine.name}-shmsync";
+        name = "${pkgs.wine.name}-x11shim";
         paths = [ pkgs.wine ];
         nativeBuildInputs = [ pkgs.makeWrapper ];
         postBuild = ''
           wrapProgram $out/bin/wine \
-            --prefix LD_LIBRARY_PATH : ${shmSync32}/lib:${shmSync64}/lib \
-            --prefix LD_PRELOAD " " libwine-shmsync.so
+            --prefix LD_LIBRARY_PATH : ${x11Shim32}/lib:${x11Shim64}/lib \
+            --prefix LD_PRELOAD " " libwine-x11shim.so${optionalString vd.enable " --set WINE_DESKTOP_BACKGROUND \"${vd.background}\""}
         '';
       }
     else pkgs.wine;
@@ -88,12 +93,13 @@ in
       '';
     };
 
-    shmSync = mkOption {
+    x11Shim = mkOption {
       type = types.bool;
       default = true;
       description = ''
-        wine コマンドを、XShmPutImage のたびに X サーバーの読み終わりを待つ
-        LD_PRELOAD (shmsync.c) 付きで起動する (SSP のアニメーションのちらつき対策)
+        wine コマンドを、XShmPutImage のたびに X サーバーの読み終わりを待ち、
+        仮想デスクトップに背景色を付ける LD_PRELOAD (x11shim.c) 付きで起動する
+        (SSP のアニメーションのちらつきと、ポーズが変わったときの残像の対策)
       '';
     };
 
