@@ -65,6 +65,8 @@ in
 
     # Bootloader: 新規インストール時は初期値を元ファイルからコピーすること
     boot.loader.systemd-boot.enable = true;
+    # ブートメニューに出す世代数の上限 (世代自体は削除されない)
+    boot.loader.systemd-boot.configurationLimit = 5;
     boot.loader.efi.canTouchEfiVariables = true;
 
     # iptables modules for Podman networking
